@@ -1,8 +1,8 @@
 # Disenchant Tally
+This is an example of a change
 
-An addon for WoW Forever (1.60.1) that logs every disenchant and shows what gear is worth to disenchant.
+An addon for Diablo 4 (1.60.1) that logs every disenchant and shows what gear is worth to disenchant.
 
-- **Log and statistics:** each item, what came out, whether an Arcane Salvager was down, what you paid and the profit.
 - **Tooltips:** what a piece of gear disenchants for, after the auction house cut, with and without the Salvager.
 - **Disenchant bar:** one button for the next item worth disenchanting. One click, one disenchant.
 - **Buy panel:** opens at the auction house, searches your list and offers the cheapest listings under your limits, one
