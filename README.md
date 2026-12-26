@@ -3,12 +3,8 @@ This is an example of a change
 
 An addon for Diablo 4 (1.60.1) that logs every disenchant and shows what gear is worth to disenchant.
 
-- **Tooltips:** what a piece of gear disenchants for, after the auction house cut, with and without the Salvager.
-- **Disenchant bar:** one button for the next item worth disenchanting. One click, one disenchant.
-- **Buy panel:** opens at the auction house, searches your list and offers the cheapest listings under your limits, one
-  purchase at a time.
 
-Nothing is bought or disenchanted without your press.
+Nothing has been changed other than the text I am adding to this text file right now. This is now used to disenchant items found in Diablo 4
 
 ## Install
 
