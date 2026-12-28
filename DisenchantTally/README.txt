@@ -1,4 +1,4 @@
-Disenchant Tally 1.1.3, for WoW Forever (1.60.1)
+Disenchant Tally 1.1.4, for WoW Forever (1.60.1)
 by Tolskall
 
 Logs every disenchant (the item, what came out, whether an Arcane Salvager was down), shows what gear is worth to
@@ -35,8 +35,10 @@ ARCANE SALVAGER
 THE BUY PANEL
   Opens beside the auction house and searches your buy list once. The big button names the cheapest listing under its limit: left-click buys
   it, right-click skips it. Nothing is ever bought without your press, and one press buys one item.
-  The button works once the search is done, and waits for the answer to each purchase before the next one. If the game
-  ignores a click, the panel notices at once and looks the item up again.
+  The button works once the search is done, and waits for the answer to each purchase before the next one. After a purchase
+  the auction house itself is busy for about a second and a half. The button comes back a moment before that is over when it
+  can; the game then sends your click as soon as it is free. If the game ignores a click, the panel notices at once and
+  looks the item up again.
   If a listing was found over a minute ago, the first click looks it up again and the next one buys it.
   Level brackets: five buttons (26-30 to 46-50) pick what to buy, on the panel and on the board's Buy panel tab. Each has
   its own list, limits and "any green" box.
@@ -48,8 +50,8 @@ THE BUY PANEL
   in grey the lower price the limits count it at, if there is one. One without a price says "no price yet".
   Each search looks these prices up at the auction house first. If one gets no answer, or none is for sale, Auctionator's
   price is used, then TSM's; the mouse on it says which. Click one to open it in the auction house's own window, ready to buy.
-  "Pause search while I shop" (Settings tab, off at the start): the search stops as soon as you search or open something in
-  the auction house yourself. One click on the big button carries on.
+  "Pause search while I shop" (the board's Buy panel tab, off at the start): the search stops as soon as you search or open
+  something in the auction house yourself. One click on the big button carries on, and so does turning the box off.
   YOUR OWN VALUES. These are only starting points; change them on the board:
     - Buy panel tab: the most to pay for armor (starts at 70s) and weapons (2g), for each bracket
     - Items tab: add or remove items, each with its own limit if you like

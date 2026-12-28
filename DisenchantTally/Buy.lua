@@ -494,6 +494,30 @@ local function Ready()
   return not api.IsThrottledMessageSystemReady or api.IsThrottledMessageSystemReady()
 end
 
+-- After each purchase the game sends a message of its own, and is "ready" only about 0.4 s after that one's answer: 1.6 s after
+-- the click (median of 21 clicks in 1.1.3, the button came back with it). But from that answer on it takes a click, keeps it and
+-- sends it the moment it is free, so the button is back then already (1.1.4).
+-- Only when the answer came within SOON of the purchase: some addons ask for your own auctions 1 s after each one, and that would throw the
+-- waiting click out. Within it, 20 of 20 such clicks in recorded sessions went out; of the later ones, 7 were thrown out. While the game's
+-- message is still on its way half of them were, so the button stays grey then.
+other.SOON, other.KEEP = 0.45, 0.6                -- KEEP: "ready" comes by then (0.5 s at most); if not, the button waits for it after all
+function other.After(what)                        -- "done" (a purchase went through), "sent" or "answer" (any message)
+  local a, now = other.after, GetTime()
+  if what == "done" then
+    other.after = { done = now }
+  elseif a and what == "sent" then
+    if a.sent then other.after = nil else a.sent = true end          -- a second one: someone else's, or your click
+  elseif a and a.sent and not a.back then
+    a.back = now
+    if now - a.done < other.SOON then C_Timer.After(other.KEEP + 0.02, ns.Safe(function() Update() end)) end
+  end
+end
+function other.Keeps()                            -- the game would keep a click now and send it next: nothing else waits
+  local a = other.after
+  return a and a.back and a.back - a.done < other.SOON and GetTime() - a.back < other.KEEP and not queue.msg and #flight == 0
+    and #goldDue == 0 or false                     -- (the last one's gold is still to go: your gold isn't known yet)
+end
+
 -- How long ago the game last got this listing's auctions (nil if something else was searched since).
 -- Kept with each click so the report can tell if a failure ever follows an old search.
 local function SearchAge(l)
@@ -1379,6 +1403,7 @@ local function LookAgainAt(l)
   table.insert(jobs, 1, { kind = "item", id = l.id, key = l.key, name = l.name, wide = l.wide, ilvl = l.ilvl,
                           class = l.class, limit = l.limit, br = l.br, price = l.price / l.qty, look = true })
   Count("oldLooks")
+  other.after = nil                               -- a lookup, not a purchase: the button waits for "ready"
   Pump()
 end
 
@@ -1425,7 +1450,8 @@ local function Buy()
     Update()
     return
   end
-  if not Ready() then             -- a click sent now could be dropped: ask for another
+  local ready = Ready()
+  if not (ready or other.Keeps()) then            -- a click sent now could be dropped: ask for another
     Count("busy")
     note = "The auction house is busy for a moment; click again."
     Update()
@@ -1434,7 +1460,7 @@ local function Buy()
   local db = ns.DB()
   local age = SearchAge(l)                        -- nil: something else was searched since (it buys all the same)
   local try = { t = time(), id = l.id, p = l.price, a = l.auctionID, w = l.wide or nil, br = l.br, ev = {},
-                age = age, stale = not age or nil }
+                age = age, stale = not age or nil, kept = not ready or nil }   -- kept: clicked before the game was ready
   db.buyTries = db.buyTries or {}
   db.buyTries[#db.buyTries + 1] = try
   while #db.buyTries > TRY_KEEP do table.remove(db.buyTries, 1) end
@@ -1701,7 +1727,7 @@ function queue.OnSent()
   if type(b) == "table" then b.seen, b.sent = true, true end
 end
 function queue.Reset()
-  queue.msg, queue.press, queue.calling, queue.ask, queue.search = nil, nil, nil, nil, nil
+  queue.msg, queue.press, queue.calling, queue.ask, queue.search, other.after = nil, nil, nil, nil, nil, nil
   visit.id = (visit.id or 0) + 1
   visit.clicks, visit.lost, visit.hits, visit.gaps, visit.gapSecs, visit.last = 0, 0, 0, 0, 0, nil
 end
@@ -2067,7 +2093,7 @@ UpdateButton = function()
       buyBtn:SetText("Not enough gold: " .. l.name .. " " .. Short(l.price))
       buyBtn:Disable()
     else
-      if current or not Ready() or (other.paidAt and GetTime() - other.paidAt < other.ANSWER) then
+      if current or not (Ready() or other.Keeps()) or (other.paidAt and GetTime() - other.paidAt < other.ANSWER) then
         wait = "Waiting for the auction house..."
       end
       if wait then
@@ -2642,7 +2668,8 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
   elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED" or event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT"
       or event == "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED" then
     if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED" then queue.OnQueued()
-    elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT" then queue.OnSent() end
+    elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT" then queue.OnSent(); other.After("sent")
+    else other.After("answer") end
     -- one message is in flight at a time: the first answer after a click is the click's own
     if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED" then
       for _, b in ipairs(flight) do if not b.answered then b.answered = true break end end
@@ -2650,6 +2677,7 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
     UpdateButton()
   elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
     other.echo = GetTime()                        -- (first: the search paused for it must not go on in this very moment)
+    other.After("done")
     if ns.Usable(a1) then OnPurchased(a1) end
     -- the last results come once more right behind it (all 605 items bought in recorded sessions), once even empty: not an
     -- answer, and not one to a search that purchase was holding up either (sent just now)

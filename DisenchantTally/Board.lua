@@ -347,9 +347,6 @@ local function SettingsPage(p)
   p:Section("Minimap")
   p:Check("Minimap icon", "Left-click: bar. Right-click: statistics. Middle- or Ctrl-click: this board.",
     function() return not (DB().minimap and DB().minimap.hide) end, "minimap")
-  p:Section("Auction house")
-  p:Check("Pause search while I shop", "The buy panel's search stops when you search or open something in the auction house yourself. One click on its big button carries on.",
-    function() return ns.BuySettings().pauseShop end, "buy pause")
   p:Finish()
 end
 
@@ -370,6 +367,8 @@ local function BuyPage(p)
   p:Section("Searching")
   p:Check("Open and search at the auction house", "The buy panel opens beside the auction house and looks up your list.",
     function() return B().auto end, "buy auto")
+  p:Check("Pause search while I shop", "The search stops when you search or open something in the auction house yourself. One click on the panel's big button carries on, and so does turning this off.",
+    function() return B().pauseShop end, "buy pause")
   Named(p:Check("Also any green 41-45", "Also searches for other green armor and weapons of those levels, not only your list. "
     .. "It makes the search about 30 seconds longer.",
     function() return BB().wide end, "buy wide").label, "Also any green %s")
