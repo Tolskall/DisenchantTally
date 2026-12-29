@@ -1,4 +1,4 @@
-Disenchant Tally 1.1.4, for WoW Forever (1.60.1)
+Disenchant Tally 1.1.5, for WoW Forever (1.60.1)
 by Tolskall
 
 Logs every disenchant (the item, what came out, whether an Arcane Salvager was down), shows what gear is worth to
@@ -36,9 +36,10 @@ THE BUY PANEL
   Opens beside the auction house and searches your buy list once. The big button names the cheapest listing under its limit: left-click buys
   it, right-click skips it. Nothing is ever bought without your press, and one press buys one item.
   The button works once the search is done, and waits for the answer to each purchase before the next one. After a purchase
-  the auction house itself is busy for about a second and a half. The button comes back a moment before that is over when it
-  can; the game then sends your click as soon as it is free. If the game ignores a click, the panel notices at once and
-  looks the item up again.
+  the auction house itself is busy for about a second and a half, half of it with a refresh of its own. The button comes back
+  as soon as your purchase is confirmed, for a moment: a click then goes before that refresh. If you miss it, the button comes
+  back once the refresh is through. The auction house drops such an early click now and then: nothing is bought, and the
+  panel says to click again. If the game ignores a click, the panel notices at once and looks the item up again.
   If a listing was found over a minute ago, the first click looks it up again and the next one buys it.
   Level brackets: five buttons (26-30 to 46-50) pick what to buy, on the panel and on the board's Buy panel tab. Each has
   its own list, limits and "any green" box.
