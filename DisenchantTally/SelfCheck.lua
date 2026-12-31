@@ -12,6 +12,7 @@ local CHECK_DELAY = 8     -- seconds after login, so Auctionator and TSM have th
 
 -- What each version added, newest first. Only versions you can notice in game are listed.
 local NOTES = {
+  { "1.1.6", "The buy button comes back sooner more often: a purchase now counts as confirmed when it is answered and your gold went down by exactly its price, even if the auction house's \"purchased\" is still to come. And while you buy, other addons' question for your own auctions waits until 2 seconds after your last purchase, or your next mouse click off the panel: it used to push your next click out of the line. Still one purchase at a time, one click each." },
   { "1.1.5", "The buy button comes back as soon as your purchase is confirmed. A click then goes out before the auction house's own refresh, which saves up to about 0.7 seconds a purchase. That moment is short; if you miss it, the button comes back a little later, as before. It is still one purchase at a time. Now and then the auction house drops such an early click: nothing is bought, and the panel says to click again." },
   { "1.1.4", "\"Pause search while I shop\" moved from the board's Settings tab to its Buy panel tab, under Searching. Your choice is kept. After some purchases (about 4 in 10) the buy button comes back about 0.3 seconds sooner: the game keeps a click made then and sends it as soon as the auction house is free. The rest of the wait is the auction house's own." },
   { "1.1.3", "The buy panel looks up the reagents' prices at the auction house itself, at the start of each search; Auctionator's or TSM's price is used when that fails. Click a reagent under the buy button to open it in the auction house, ready to buy. The buy button comes back sooner after a purchase, and a click the game ignores is noticed at once instead of after 5 seconds. New on the Settings tab, off at the start: \"Pause search while I shop\" stops the search when you search or open something yourself, and one click carries on. The disenchant bar's statistics arrow sits in its corner, the brown strip is gone (drag the bar by its left side), and the hover labels are short." },
@@ -29,7 +30,7 @@ local FIRST_TIME_NOTES = 1   -- someone who has never seen these notes gets the 
 -- Everything the addon calls in C_ namespaces. Keep in step with the code: the test bench checks it.
 local FUNCTIONS = {
   "C_AddOns.GetAddOnMetadata", "C_AuctionHouse.GetBrowseResults", "C_AuctionHouse.GetItemSearchResultInfo",
-  "C_AuctionHouse.GetNumItemSearchResults", "C_AuctionHouse.PlaceBid", "C_AuctionHouse.SendBrowseQuery",
+  "C_AuctionHouse.GetNumItemSearchResults", "C_AuctionHouse.PlaceBid", "C_AuctionHouse.QueryOwnedAuctions", "C_AuctionHouse.SendBrowseQuery",
   "C_AuctionHouse.SendSearchQuery", "C_AuctionHouse.IsThrottledMessageSystemReady",
   "C_AuctionHouse.GetNumCommoditySearchResults", "C_AuctionHouse.GetCommoditySearchResultInfo",
   "C_AuctionHouse.MakeItemKey", "C_AuctionHouse.GetItemKeyInfo",

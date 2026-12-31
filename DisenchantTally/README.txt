@@ -1,4 +1,4 @@
-Disenchant Tally 1.1.5, for WoW Forever (1.60.1)
+Disenchant Tally 1.1.6, for WoW Forever (1.60.1)
 by Tolskall
 
 Logs every disenchant (the item, what came out, whether an Arcane Salvager was down), shows what gear is worth to
@@ -37,7 +37,9 @@ THE BUY PANEL
   it, right-click skips it. Nothing is ever bought without your press, and one press buys one item.
   The button works once the search is done, and waits for the answer to each purchase before the next one. After a purchase
   the auction house itself is busy for about a second and a half, half of it with a refresh of its own. The button comes back
-  as soon as your purchase is confirmed, for a moment: a click then goes before that refresh. If you miss it, the button comes
+  as soon as your purchase is confirmed (answered, and "purchased" or your gold gone by exactly its price), for a moment: a
+  click then goes before that refresh. While you buy, other addons' question for your own auctions waits: it goes out once, 2
+  seconds after your last purchase or at your next mouse click off the panel, so their list of your auctions is that much later. If you miss the moment, the button comes
   back once the refresh is through. The auction house drops such an early click now and then: nothing is bought, and the
   panel says to click again. If the game ignores a click, the panel notices at once and looks the item up again.
   If a listing was found over a minute ago, the first click looks it up again and the next one buys it.

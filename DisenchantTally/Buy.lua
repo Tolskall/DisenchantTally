@@ -498,16 +498,18 @@ end
 -- purchase went out. But that refresh first waits its turn, and the game keeps only one message waiting: a click made then takes its
 -- place and goes out about 0.9 s after the purchase before it (577 of 585 such purchases in recorded sessions bought). So (1.1.5) the
 -- button is back when
---   1. the purchase is confirmed (its answer AND "purchased", in either order) and the game's refresh is what waits, or
+--   1. the purchase is confirmed and the game's refresh is what waits. Confirmed: its answer is in, AND "purchased" is or (1.1.6) your
+--      gold went down by exactly its price. The gold is often first: in 100 recorded purchases it had left before the next message
+--      could go 99 times, "purchased" had come 71 times; and all 749 such drops in recorded sessions were purchases. Or
 --   2. that moment was missed: the refresh's own answer is in (1.1.4), if within SOON of the purchase. Some addons ask for your own
 --      auctions 1 s after each one, and that would throw the waiting click out.
 -- While anything is on its way, or someone else's message waits, it stays grey: most clicks made then were thrown out.
--- other.after: { b = the purchase, answered, done = when; waits = the refresh waits since; out = it is on its way; back = its answer }
+-- other.after: { b = the purchase, answered, done, paid = when; waits = the refresh waits since; out = it is on its way; back = its answer }
 other.SOON, other.KEEP = 0.45, 0.6                -- KEEP: "ready" comes by then (0.5 s at most); if not, the button waits for it after all
 other.SAME, other.ROOM = 0.05, 0.9                -- the refresh is queued in the same moment as the answer or "purchased"; it waits 0.6 s at most
-function other.After(what, b)                     -- "queued", "sent" (b: a click of yours), "answer", "done" (b: the auction bought)
+function other.After(what, b)                     -- "queued", "sent", "paid" (b: a click of yours), "answer", "done" (b: the auction bought)
   local a, now = other.after, GetTime()
-  if what == "sent" and b then other.after = { b = b } return end
+  if what == "sent" and b then other.after, other.boughtAt = { b = b }, now return end
   if not a then return end
   if what == "queued" then
     if not b and ((a.answered and now - a.answered <= other.SAME) or (a.done and now - a.done <= other.SAME)) then
@@ -525,17 +527,19 @@ function other.After(what, b)                     -- "queued", "sent" (b: a clic
       a.out, a.back = nil, now
       C_Timer.After(other.KEEP + 0.02, ns.Safe(function() if other.after == a then Update() end end))
     end
+  elseif what == "paid" then
+    if b == a.b then a.paid = now end
   elseif b == a.b.auctionID then
     a.done = now
-  else
+  elseif not (b and recent[b] and recent[b].paid) then                 -- (the one before, paid already: "purchased" can come this late)
     other.after = nil                             -- bought in the auction house's own window: the button waits for "ready"
   end
 end
 function other.Keeps()                            -- the game would keep a click now and send it next
   local a, now = other.after, GetTime()
-  if not (a and a.answered and a.done) or a.out or #flight > 0 then return false end
+  if not (a and a.answered and (a.done or a.paid)) or a.out or #flight > 0 then return false end
   if a.waits then return queue.msg == "other" and now - a.waits < other.ROOM end
-  return a.back and a.back - a.done < other.SOON and now - a.back < other.KEEP and not queue.msg or false
+  return a.back and (other.holding and other.Holds() or not a.done or a.back - a.done < other.SOON) and now - a.back < other.KEEP and not queue.msg or false
 end
 -- Your gold without what purchases already written down still cost: it can leave up to 2.1 s after them. Not counted longer than
 -- OWED, so a drop that was missed can't hold the button for long.
@@ -544,6 +548,55 @@ function other.Gold()
   local owed = 0
   for _, g in ipairs(goldDue) do if GetTime() - g.at < other.OWED then owed = owed + g.price end end
   return GetMoney() - owed, owed
+end
+
+-- Some addons ask for your own auctions right after each purchase, or 1 s later. The game keeps one message waiting, so that throws
+-- out a click that waits, or costs a turn of its own (0.5 to 0.9 s). Since 1.1.6 that one question waits while you buy from the panel:
+-- the last one asked goes out once, HOLD seconds after your last purchase or when the auction house closes. Never held: with the
+-- window's own Auctions page open, or when you aren't buying: a mouse click anywhere but on the panel ends it (TradeSkillMaster can't
+-- post or cancel while its question waits). It doesn't throw out a message that waits. Nothing is replaced until an addon really asks in between purchases.
+other.HOLD = 2
+function other.Holds()
+  local page = _G["AuctionHouseFrame"]
+  page = page and page.AuctionsFrame
+  return ahOpen and other.boughtAt and (#flight > 0 or GetTime() - other.boughtAt < other.HOLD)
+    and not (page and page.IsVisible and page:IsVisible()) or false
+end
+function other.LetGo(now)
+  local h = other.heldAsk
+  if not h then return end
+  if not other.Holds() then h.due = h.due or GetTime() + 5 end      -- (5 s: it goes out even if "waiting" was never cleared)
+  if not now and (other.Holds() or queue.msg and GetTime() < h.due) then
+    C_Timer.After(0.25, ns.Safe(function() other.LetGo() end))
+    return
+  end
+  other.heldAsk = nil
+  pcall(h.ask, unpack(h, 1, h.n))
+end
+function other.Elsewhere()                        -- a mouse click: not on the panel, so you may be done buying
+  if not other.boughtAt or panel and panel:IsShown() and panel:IsMouseOver() then return end
+  other.boughtAt = nil
+  if other.heldAsk and #flight == 0 and not queue.msg then other.LetGo() end      -- (else its timer lets it go)
+end
+function other.HoldAsks()                         -- once, the first time it is needed
+  local ask = C_AuctionHouse.QueryOwnedAuctions
+  other.holding = true
+  ---@diagnostic disable-next-line: duplicate-set-field
+  C_AuctionHouse.QueryOwnedAuctions = function(...)  -- luacheck: ignore 122 (replaced on purpose)
+    if not other.Holds() then
+      other.heldAsk = nil                         -- this one does for the one that waited
+      return ask(...)
+    end
+    local waiting = other.heldAsk
+    other.heldAsk = { ask = ask, n = select("#", ...), ... }
+    if lastTry then lastTry.try.held = (lastTry.try.held or 0) + 1 end
+    if not waiting then C_Timer.After(0.25, ns.Safe(function() other.LetGo() end)) end
+  end
+end
+if hooksecurefunc and C_AuctionHouse and C_AuctionHouse.QueryOwnedAuctions then
+  hooksecurefunc(C_AuctionHouse, "QueryOwnedAuctions", ns.Safe(function()
+    if not other.holding and other.Holds() then other.HoldAsks() end
+  end, "buy hold"))
 end
 
 -- How long ago the game last got this listing's auctions (nil if something else was searched since).
@@ -1243,7 +1296,7 @@ local function TakeItemResults(key, what, count)
   local results, ids = {}, {}
   for i = 1, n do
     local r = C_AuctionHouse.GetItemSearchResultInfo(key, i)
-    if r then results[#results + 1] = r; ids[r.auctionID] = true end
+    if r and not ids[r.auctionID] then results[#results + 1] = r; ids[r.auctionID] = true end   -- (each auction once, even if named twice)
   end
   local kept = 0                                  -- this item's old listings go (in one pass: there can be hundreds),
   for i = 1, #listings do                         -- and any auction now listed again under another form of the key
@@ -1488,9 +1541,10 @@ local function Buy()
   end
   local db = ns.DB()
   local age = SearchAge(l)                        -- nil: something else was searched since (it buys all the same)
-  local try = { t = time(), id = l.id, p = l.price, a = l.auctionID, w = l.wide or nil, br = l.br, ev = {},
+  local try = { t = time(), g = math.floor(GetTime() * 100 + 0.5) / 100, id = l.id, p = l.price, a = l.auctionID, w = l.wide or nil, br = l.br, ev = {},
                 age = age, stale = not age or nil, kept = not ready or nil,    -- kept: clicked before the game was ready
-                place = not ready and other.after.waits and true or nil }      -- place: it takes the place of the game's own refresh
+                place = not ready and other.after.waits and true or nil,      -- place: it takes the place of the game's own refresh
+                gold = not ready and not other.after.done and true or nil }   -- gold: the one before was paid, "purchased" not in yet
   db.buyTries = db.buyTries or {}
   db.buyTries[#db.buyTries + 1] = try
   while #db.buyTries > TRY_KEEP do table.remove(db.buyTries, 1) end
@@ -1526,7 +1580,7 @@ local function Buy()
     LookAgainAt(l)
     Update()
   end))
-  queue.press, queue.calling = b, GetTime()
+  queue.press, queue.calling, other.boughtAt = b, GetTime(), GetTime()
   C_AuctionHouse.PlaceBid(l.auctionID, l.price)   -- must run inside the click itself
   queue.calling = nil
   Update()
@@ -1672,6 +1726,8 @@ other.ANSWER = 0.25                               -- gold gone, answer not here 
 local function Paid(b)                            -- purchase doesn't go out in front of it
   Land(b)
   b.paid, other.paidAt = true, GetTime()
+  other.ask.mine[b.auctionID] = true              -- yours: a list that comes before "purchased" can't offer it again
+  other.After("paid", b)
   C_Timer.After(other.ANSWER + 0.02, ns.Safe(function() Update() end))
   if b.listing then b.listing.inflight, b.listing.paid = true, true end  -- not offered or counted again while its answer is still to come
   local g = { price = b.price, at = GetTime(), b = b }
@@ -2131,7 +2187,7 @@ UpdateButton = function()
       buyBtn:SetText("Not enough gold: " .. l.name .. " " .. Short(l.price))
       buyBtn:Disable()
     else
-      if current or not (Ready() or other.Keeps()) or (other.paidAt and GetTime() - other.paidAt < other.ANSWER) then
+      if current or not (Ready() or other.Keeps()) or (other.paidAt and GetTime() - other.paidAt < other.ANSWER and not other.Keeps()) then
         wait = "Waiting for the auction house..."
       end
       if wait then
@@ -2636,6 +2692,8 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
     end
   elseif event == "AUCTION_HOUSE_CLOSED" then
     ahOpen = false
+    other.LetGo(true)
+    other.boughtAt = nil
     ItemInfoEvents(false)
     wipe(jobs); wipe(listings); wipe(unanswered)
     current, scanTotal, fresh, sweeping, shown, pick, lastMoney, held = nil, 0, nil, nil, nil, nil, nil, nil
@@ -2679,6 +2737,7 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
     OnOtherResults()
     if ns.Usable(a1) and type(a1) == "number" then other.OnMat(a1) end
   elseif event == "GLOBAL_MOUSE_DOWN" or event == "GLOBAL_MOUSE_UP" then
+    if event == "GLOBAL_MOUSE_DOWN" then other.Elsewhere() end
     if sweeping and S().pauseShop and other.OnList() then other.hand = GetTime() end
   elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
     other.Answered()
