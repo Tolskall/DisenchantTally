@@ -1,5 +1,5 @@
--- Part of Disenchant Tally, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
--- Disenchant Tally: the mailbox record
+-- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
+-- Disenchant Dealer: the mailbox record
 -- Every auction house purchase and sale comes to you by mail, however it was made: the buy panel, Blizzard's
 -- auction house window, TSM, Auctionator or any other addon. Each auction mail carries a receipt
 -- (GetInboxInvoiceInfo): "buyer" for an auction you won, with what you paid, or "seller" for one you sold,

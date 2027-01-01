@@ -1,5 +1,5 @@
--- Part of Disenchant Tally, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
--- Disenchant Tally: statistics window
+-- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
+-- Disenchant Dealer: statistics window
 -- Session, Today and All time: how many disenchants, what came out, what it's worth, what you paid for
 -- the items and the profit, per disenchant and per hour. "By level" shows what one
 -- disenchant gives on average, a row for each level. The bar's arrow opens a small live version under the bar.

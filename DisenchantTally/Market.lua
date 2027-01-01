@@ -1,5 +1,5 @@
--- Part of Disenchant Tally, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
--- Disenchant Tally: what you sell a day
+-- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
+-- Disenchant Dealer: what you sell a day
 -- How many disenchants' worth of materials you sell a day, how many minutes of disenchanting that is at your
 -- pace, and how many days of it you're holding, so you know when you'd be making more than sells.
 --

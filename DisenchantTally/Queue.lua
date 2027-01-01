@@ -1,5 +1,5 @@
--- Part of Disenchant Tally, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
--- Disenchant Tally: the disenchant bar
+-- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
+-- Disenchant Dealer: the disenchant bar
 -- A small movable bar with one button that disenchants the next eligible item in your bags.
 -- One click or key press does one disenchant: Blizzard requires a press per cast, so nothing is automatic.
 -- Left-click: disenchant the item shown. Right-click: block that item (it stays in your bags).
@@ -22,7 +22,7 @@ local lastClicked         -- { id, bag, slot, at } for the last item the button 
 local bar, nextBtn, refreshPending
 local priceOverride       -- "disenchant them anyway": price check off until /reload or logout
 
-BINDING_HEADER_DISENCHANTTALLY = "Disenchant Tally"
+BINDING_HEADER_DISENCHANTTALLY = "Disenchant Dealer"
 _G["BINDING_NAME_CLICK DisenchantTallyNext:LeftButton"] = "Disenchant next item (bar must be open)"
 
 local function S()
@@ -210,7 +210,7 @@ local function ShowTip(btn)
   if IsShiftKeyDown() or mode == "full" then
     local e = btn.item
     GameTooltip:SetOwner(btn, "ANCHOR_TOP")
-    if e then GameTooltip:SetBagItem(e.bag, e.slot) else GameTooltip:SetText("Disenchant Tally") end
+    if e then GameTooltip:SetBagItem(e.bag, e.slot) else GameTooltip:SetText("Disenchant Dealer") end
     GameTooltip:AddLine("Left-click: disenchant. Right-click: block this item.", 0.61, 0.48, 1, true)
     GameTooltip:Show()
     return
@@ -402,7 +402,7 @@ local function CreateBar()
     local why = Busy()
     if why then
       Disarm()
-      UIErrorsFrame:AddMessage("Disenchant Tally: wait, " .. why, 1, 0.82, 0)
+      UIErrorsFrame:AddMessage("Disenchant Dealer: wait, " .. why, 1, 0.82, 0)
       Soon(0.3)
       return
     end
@@ -420,7 +420,7 @@ local function CreateBar()
       else
         awayAsked = GetTime()
         Disarm()
-        UIErrorsFrame:AddMessage("Disenchant Tally: your Salvager is out of reach (" .. Clock(left) .. " left: stepped"
+        UIErrorsFrame:AddMessage("Disenchant Dealer: your Salvager is out of reach (" .. Clock(left) .. " left: stepped"
           .. " away, or another layer?). Go back to it, or click again to disenchant without it.", 1, 0.35, 0.35)
         Soon(0.3)
         return

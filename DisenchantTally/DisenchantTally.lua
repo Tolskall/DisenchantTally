@@ -1,5 +1,5 @@
--- Part of Disenchant Tally, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
--- Disenchant Tally
+-- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
+-- Disenchant Dealer
 -- Records each disenchant: the item, what it gave, and whether an Arcane Salvager was down.
 -- Shows what a piece of gear is worth to disenchant on its tooltip, from your own logs and
 -- auction prices (Auctionator, or TSM as a fallback).
@@ -108,7 +108,7 @@ local ITEM_MIN = 5    -- disenchants of one item before its own results are show
 local session = { n = 0, mats = {} }
 
 local function say(msg)
-  DEFAULT_CHAT_FRAME:AddMessage("|cff9b7bffDisenchant Tally:|r " .. msg)
+  DEFAULT_CHAT_FRAME:AddMessage("|cff9b7bffDisenchant Dealer:|r " .. msg)
 end
 
 -- Errors in this addon's own code are saved to DisenchantTallyDB.errors, so they can go into a bug
@@ -171,7 +171,10 @@ local function SavePerf()
       rows[#rows + 1] = { tag, what, r[1], math.floor(r[2] + 0.5), math.floor(r[3] * 10 + 0.5) / 10, r[4] }
     end
   end
-  table.sort(rows, function(a, b) return a[4] > b[4] end)
+  table.sort(rows, function(a, b)                    -- the ones called most first among equals, so which 40 stay isn't chance
+    if a[4] ~= b[4] then return a[4] > b[4] end
+    return a[3] > b[3]
+  end)
   while #rows > 40 do table.remove(rows) end
   db.perf = db.perf or {}
   db.perf[#db.perf + 1] = { t = perfStart, secs = time() - perfStart, v = VERSION, rows = rows }

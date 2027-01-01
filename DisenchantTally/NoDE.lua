@@ -1,5 +1,5 @@
 -- From Pint's Disenchant 1.2.5 by Jake (Pint's Add-ons), GPL-3.0: https://github.com/Pints-Addons/PintsDisenchant
--- Changed for Disenchant Tally in December 2026: the table is kept in this addon's namespace instead of a global, and
+-- Changed for Disenchant Dealer in December 2026: the table is kept in this addon's namespace instead of a global, and
 -- Forever's enchanter-made wands are added at the end.
 local _, ns = ...
 -- Items that can never be disenchanted (weapons/armor with no disenchant loot in the CMaNGOS classic-db item data).

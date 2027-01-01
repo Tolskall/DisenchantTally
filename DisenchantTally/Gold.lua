@@ -1,5 +1,5 @@
--- Part of Disenchant Tally, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
--- Disenchant Tally: the gold record
+-- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
+-- Disenchant Dealer: the gold record
 -- Every time your gold changes, it is written down with why: an auction purchase or deposit, postage, money from
 -- the mailbox, a repair, a vendor buy or sale, a trainer, a flight, a trade, a quest, loot. Each
 -- change keeps its time, place and reason, and a change nothing explains

@@ -1,5 +1,5 @@
--- Part of Disenchant Tally, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
--- Disenchant Tally: the buy panel
+-- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
+-- Disenchant Dealer: the buy panel
 -- Opens beside the auction house. It looks up every item on your buy list, shows which are listed under
 -- your price limit, and one button buys them, cheapest first. One click, one purchase: the game requires
 -- a click for every buyout, so nothing is ever bought on its own.
@@ -247,7 +247,14 @@ end
 -- buy question.
 function other.Cover()
   local ah = _G["AuctionHouseFrame"]
-  local on = sweeping and not other.paused and other.aside ~= scan and ah and ah.IsShown and ah:IsShown()
+  local early = other.Early() ~= nil
+  if not early then
+    other.earlyAt = nil
+  elseif not other.earlyAt then
+    other.earlyAt = GetTime()
+    other.CoverSoon()
+  end
+  local on = sweeping and not other.paused and other.aside ~= scan and not (early and GetTime() - other.earlyAt > 0.25) and ah and ah.IsShown and ah:IsShown()
     and not (ah.BuyDialog and ah.BuyDialog.IsShown and ah.BuyDialog:IsShown())
   if on then
     for _, k in ipairs(AH_LISTS) do
@@ -264,7 +271,7 @@ end
 -- The search is through: the last answer reaches the window's list a moment after the panel, so the sheet goes then.
 function other.CoverSoon() C_Timer.After(0.3, ns.Safe(other.Cover, "buy sheet")) end
 
--- Key bindings (Key Bindings > AddOns > Disenchant Tally): a key press counts as a click, so a key can buy.
+-- Key bindings (Key Bindings > AddOns > Disenchant Dealer): a key press counts as a click, so a key can buy.
 _G["BINDING_NAME_CLICK DisenchantTallyBuyButton:LeftButton"] = "Buy the best listing (buy panel)"
 _G["BINDING_NAME_CLICK DisenchantTallyBuyButton:RightButton"] = "Skip the best listing (buy panel)"
 
@@ -612,8 +619,32 @@ end
 local Pump, FinishWide, ArmTimeout, TakeWide, MoreOrFinishWide
 -- A search sent for another bracket: its answer frees the way for the next search, and nothing of it is kept.
 local function Stale(job) return job.dead or job.br ~= Def().lo end   -- dead: also after switching there and back
+-- Where a search's time goes, kept with its record (1.1.7). scan.q: every question as "letter, seconds since the start + seconds to its
+-- answer" (m a reagent, k the list in one question, n one item by name, w any green, p its next page, i one item's auctions).
+-- scan.waits: seconds the next question waited, by reason: game (not ready yet), mouse (on the auction list), others (another
+-- search), buy (a purchase or its question), rest (the button could buy, so the search kept out of the way).
+other.LETTER = { mat = "m", keys = "k", browse = "n", wide = "w", more = "p", item = "i" }
+function other.Asked(job, kind)
+  if not (scan and job.scan == scan) then return end
+  job.askedAt = GetTime()
+  if #(scan.q or "") < 900 then scan.q = (scan.q and scan.q .. " " or "") .. other.LETTER[kind] .. string.format("%.2f", GetTime() - scan.at) end
+end
+function other.Heard(job)
+  if not (job.askedAt and scan and job.scan == scan) then return end
+  if #scan.q < 900 then scan.q = scan.q .. string.format("+%.2f", GetTime() - job.askedAt) end
+  job.askedAt = nil
+end
+function other.Waits(why)                         -- the search waits for this from now on; nil: it goes on
+  local b, now = other.wait, GetTime()
+  if b and scan and b.scan == scan then
+    scan.waits = scan.waits or {}
+    scan.waits[b.why] = math.floor(((scan.waits[b.why] or 0) + now - b.at) * 100 + 0.5) / 100
+  end
+  other.wait = why and { why = why, at = now, scan = scan } or nil
+end
 local function Done(job)
   if current ~= job then return end
+  other.Heard(job)
   current = nil
   Pump()
 end
@@ -622,7 +653,7 @@ end
 -- Another addon's answer (or, after a purchase, the last results sent once more) could pass for the panel's own: an
 -- empty one showed a listed item as "none listed", any other ended "any green" early. So the panel notes when anyone
 -- else searches. An answer that may not be its own is mixed: nothing of it is offered, and the panel asks again.
-function other.Browsing() return current and (current.kind == "browse" or current.kind == "wide") and current or nil end
+function other.Browsing() return current and (current.kind == "browse" or current.kind == "wide" or current.kind == "keys") and current or nil end
 function other.Sent()                             -- hooked to the game's searches: the panel's own come by here too, and
   if not other.at or GetTime() - other.at >= other.WAIT then other.open = 0 end  -- SendOurs puts it all back
   other.at, other.open = GetTime(), other.open + 1
@@ -652,7 +683,9 @@ function other.Enter()                            -- Enter, but not the one that
 end
 function other.Shopped()                          -- hooked to every way to search
   if not (ahOpen and sweeping) or other.paused or other.sending == GetTime() or not S().pauseShop then return end
-  if other.Enter() or (other.hand and GetTime() - other.hand < other.HAND) then other.Pause() end
+  if other.Enter() or (other.hand and GetTime() - other.hand < other.HAND) then
+    if other.Early() then other.restTill = GetTime() + other.SHOP else other.Pause() end   -- the button can buy: it stays so
+  end
 end
 other.keys = CreateFrame("Frame")                 -- looks for Enter while a search that may be paused runs, and only then
 other.keys:Hide()
@@ -695,7 +728,7 @@ end
 function other.SendOurs(job, query)
   local before, open = other.at, other.open
   queue.ask, queue.askAt, other.sending = job, GetTime(), GetTime()
-  C_AuctionHouse.SendBrowseQuery(query)
+  if job.kind == "keys" then C_AuctionHouse.SearchForItemKeys(job.keys, BROWSE_SORTS) else C_AuctionHouse.SendBrowseQuery(query) end
   other.sending = nil
   other.at, other.open = before, open
   -- Someone's answer may still be on its way. Not after WAIT: the game loses a message now and then, and a search that
@@ -725,7 +758,7 @@ function other.AskAgain(job)
     if job.theirs and not note and not other.paused then note = other.NOTE end       -- why it takes longer; gone when the search is through
     job.tries = (job.tries or 0) + 1
     job.mixed, job.settling, job.started, job.waitAt, job.hold = nil, nil, nil, nil, nil
-    if job.kind == "wide" then job.pages = 0 end                -- what it found so far stays
+    if job.kind == "wide" then job.pages, job.last, job.past, job.unsorted = 0, nil, nil, nil end         -- what it found so far stays
     table.insert(jobs, 1, job)
     Count("askedAgain")
     Done(job)
@@ -783,10 +816,18 @@ ArmTimeout = function(job)
   local tok = job.tok
   -- 14 of the 17 item searches without an answer in recorded sessions were never sent by the game at all, and
   -- the 173 answers all came within a second. So the first try waits 2 s, then the item is asked for once more.
-  C_Timer.After((job.kind == "mat" or (job.kind == "item" and not job.again)) and ITEM_TIMEOUT or QUERY_TIMEOUT, ns.Safe(function()
+  C_Timer.After((job.kind == "mat" or job.kind == "keys" or (job.kind == "item" and not job.again)) and ITEM_TIMEOUT or QUERY_TIMEOUT, ns.Safe(function()
     if current ~= job or job.tok ~= tok then return end
     Count("timeouts")
-    if Stale(job) then Done(job) return end
+    if Stale(job) or (job.kind == "keys" and job.scan ~= scan) then Done(job) return end
+    if job.kind == "keys" then                    -- asked once more, then each item by its name
+      if job.again then other.ByName(job, {}, job.mixed and 0 or other.MISSES) return end
+      job.again, other.twiceAt = true, GetTime() + ITEM_TIMEOUT
+      table.insert(jobs, 1, job)
+      Count("retries")
+      Done(job)
+      return
+    end
     if job.mixed then other.AskAgain(job) return end    -- someone else's search took its place
     if job.kind == "item" then
       if not job.again then
@@ -1021,9 +1062,15 @@ end
 -- The level's reagents, looked up like anyone would in the window: the cheapest one there now is the price. They go first in the
 -- search, so the limits stand before the items are compared with them.
 other.matAt = {}                                 -- [reagent] = when a price of it was last seen
+other.matIn = {}                                 -- [reagent] = the zone it was seen in (each neutral auction house has its own prices)
+other.MAT_SECS = 300                             -- seen this short ago, it isn't asked for again (1.1.7: three questions less)
+function other.MatFresh(id)
+  local at = other.matAt[id]
+  return at and GetTime() - at < other.MAT_SECS and other.matIn[id] == Where() and select(2, ns.UnitPrice(id)) == "auction house"
+end
 function other.MatPrice(id, price)                -- nil: no answer, or none for sale: Auctionator's price, then TSM's
   ns.SetLivePrice(id, price)
-  if price then other.matAt[id] = GetTime() end
+  if price then other.matAt[id], other.matIn[id] = GetTime(), Where() end
   memoAt = nil                                    -- the group values kept for this frame used the old price
   Count(price and "matsLive" or "matsFailed")
 end
@@ -1065,6 +1112,7 @@ Pump = function()
     if scanTotal > 0 or sweeping then             -- the search is through (an empty list too)
       scanTotal, sweeping = 0, nil
       other.CoverSoon()
+      other.Waits(nil)
       if note == other.NOTE then note = nil end
       if scan and not scan.secs then scan.secs = math.floor((GetTime() - scan.at) * 10 + 0.5) / 10 end
     end
@@ -1072,19 +1120,30 @@ Pump = function()
     return
   end
   if sweeping and other.aside ~= scan then other.Cover() end
-  local onList = MouseOnAHList() or (job.kind == "mat" and other.MouseOnMats())
-  if onList or not Ready() or other.Landing() or other.ask.Dialog() or other.First(job) then  -- (or when the server says it's ready)
-    if onList and not retryPending then Count("mouseWaits") end
+  if other.Rest(job) then
+    other.Waits("rest")
     other.Retry()
     return
   end
+  local onList = MouseOnAHList() or (job.kind == "mat" and other.MouseOnMats())
+  if onList or not Ready() or other.Landing() or other.ask.Dialog() or other.First(job) then  -- (or when the server says it's ready)
+    if onList and not retryPending then Count("mouseWaits") end
+    other.Waits(onList and "mouse" or not Ready() and "game" or (other.Landing() or other.ask.Dialog()) and "buy" or "others")
+    other.Retry()
+    return
+  end
+  other.Waits(nil)
+  other.restAt = nil
   table.remove(jobs, 1)
   Count("sent")
   current = job
   job.scan = job.scan or scan
+  other.Asked(job, job.kind)
   ns.Tape("Q", job.kind, job.id)                  -- for the test bench's recorder; nothing in play
   ArmTimeout(job)                                 -- first, so a query that errors can't leave the scan hanging
-  if job.kind == "browse" then
+  if job.kind == "keys" then
+    other.SendOurs(job)
+  elseif job.kind == "browse" then
     other.SendOurs(job, { searchString = job.name, sorts = BROWSE_SORTS, filters = QUALITIES, itemClassFilters = {} })
   elseif job.kind == "wide" then
     other.SendOurs(job, { searchString = "", sorts = BROWSE_SORTS, minLevel = Def().reqMin, maxLevel = Def().reqMax,
@@ -1095,6 +1154,90 @@ Pump = function()
     other.sending = nil
   end
   if Update then Update() end
+end
+
+-- The list in one question (1.1.7). The game takes up to 100 exact versions of items at once (SearchForItemKeys), but only exact ones: the
+-- item, its level and its suffix. An item without random suffixes has one version: these levels are what every recorded answer
+-- showed (thousands; no list item without a suffix ever had a second one). Others are learned from their search by name (S().levels:
+-- the level, or false: more than one version, so always by name). What the one question doesn't bring is asked for by name, as before 1.1.7.
+other.LEVELS = {
+  [3482] = 26, [3483] = 27, [3485] = 30, [4247] = 29, [4251] = 26, [4318] = 26, [4324] = 30, [5766] = 27, [6393] = 28, [7046] = 28, [7048] = 29,
+  [3835] = 33, [7050] = 32, [5966] = 38, [6040] = 37, [6418] = 37,
+  [7918] = 41, [7919] = 41, [7922] = 43, [7924] = 43, [8175] = 41, [8176] = 41, [9998] = 41, [9999] = 41, [10003] = 43, [10008] = 43,
+  [250608] = 43, [250609] = 45, [8193] = 46, [8197] = 47, [10503] = 46,
+}
+other.MAX_KEYS = 100
+function other.Level(id)
+  local known = S().levels and S().levels[id]
+  if known ~= nil then return known or nil end
+  return other.LEVELS[id]
+end
+function other.Learn(id, mine)                    -- mine: the versions its search by name showed
+  if #mine == 0 or (S().levels and S().levels[id] == false) then return end      -- (two versions seen once: by name for good)
+  local k = mine[1].itemKey
+  if (k.itemLevel or 0) == 0 then return end
+  S().levels = S().levels or {}
+  S().levels[id] = #mine == 1 and (k.itemSuffix or 0) == 0 and k.itemLevel or false
+end
+-- A version nobody lists can come back as a row all the same, with price 0 and none listed (recorded four times): never a listing.
+function other.Listed(r) return (r.minPrice or 0) > 0 and (r.totalQuantity or 0) > 0 end
+-- The one question's answer. Someone else's is waited out (it holds other items); one that names only list items is right whoever asked.
+function other.OnKeys(job)
+  if other.echo == GetTime() then return end      -- a purchase's repeat of older results
+  local got = {}
+  for _, r in ipairs(C_AuctionHouse.GetBrowseResults() or {}) do
+    local id = r.itemKey and r.itemKey.itemID
+    if id then
+      if not job.want[id] then return end
+      if other.Listed(r) then
+        got[id] = got[id] or {}
+        table.insert(got[id], r)
+      else
+        job.none = job.none or {}
+        job.none[id] = true
+      end
+    end
+  end
+  if job.mixed and not next(got) then return end      -- someone else's, perhaps: its time limit decides
+  other.ByName(job, got)
+end
+-- got = what it brought: [item] = its versions. The rest by name. Never a thing brought (this client may not answer it), MISSES times, or no answer at
+-- all: not asked again until the next login or /reload.
+other.MISSES, other.missed = 2, 0
+function other.ByName(job, got, misses)
+  if Stale(job) or job.scan ~= scan then Done(job) return end
+  if next(got) then
+    other.keysWork = true
+  elseif not other.keysWork then
+    other.missed = other.missed + (misses or 1)
+    other.noKeys = other.missed >= other.MISSES or nil
+  end
+  local at = 1
+  while jobs[at] and jobs[at].look do at = at + 1 end
+  for _, id in ipairs(job.ids) do
+    if got[id] then
+      other.Found(id, NameOf(id), got[id], job.br)
+    else
+      table.insert(jobs, at, { kind = "browse", id = id, name = NameOf(id), br = job.br,
+                               doubted = job.none and job.none[id] })      -- (an empty answer twice is believed: this was the first)
+      at, scanTotal = at + 1, scanTotal + 1
+      Count("byName")
+    end
+  end
+  Done(job)
+end
+-- One item's auctions to look up: after every list search (those make the game let go of auctions it held), the cheapest first. So the
+-- first answer has the cheapest auction of all, and the button can offer it while the rest is still to come (other.Early).
+function other.Coming(id)                         -- is one of this item's lookups still to come?
+  if current and current.kind == "item" and current.id == id then return true end
+  for _, j in ipairs(jobs) do if j.kind == "item" and j.id == id then return true end end
+  return false
+end
+function other.AddItem(job)
+  local at = #jobs + 1
+  while at > 1 and jobs[at - 1].kind == "item" and not jobs[at - 1].look and (jobs[at - 1].price or 0) > job.price do at = at - 1 end
+  table.insert(jobs, at, job)
+  scanTotal = scanTotal + 1
 end
 
 local function StartScan()
@@ -1110,22 +1253,40 @@ local function StartScan()
     return
   end
   wipe(jobs); wipe(listings); wipe(found); wipe(skipped); wipe(unanswered)
-  other.paused, other.hand = nil, nil
+  other.paused, other.hand, other.restAt, other.restTill = nil, nil, nil, nil
+  other.Waits(nil)
   note = nil                                      -- a query still in flight finishes first, then these follow
   local set, def = Br()
   local ids = {}
   for id in pairs(set.items) do ids[#ids + 1] = id end
   table.sort(ids)
-  local mats = other.Materials()
+  local mats, kept = other.Materials(), 0
   for i = 1, math.min(#mats, other.MATS) do
-    jobs[i] = { kind = "mat", id = mats[i], key = C_AuctionHouse.MakeItemKey(mats[i]), name = ns.ItemName(mats[i]), br = def.lo }
+    if other.MatFresh(mats[i]) then
+      kept = kept + 1
+    else
+      jobs[#jobs + 1] = { kind = "mat", id = mats[i], key = C_AuctionHouse.MakeItemKey(mats[i]), name = ns.ItemName(mats[i]), br = def.lo }
+    end
   end
-  for _, id in ipairs(ids) do jobs[#jobs + 1] = { kind = "browse", id = id, name = NameOf(id), br = def.lo } end
+  local one = { kind = "keys", keys = {}, ids = {}, want = {}, br = def.lo }
+  if C_AuctionHouse.SearchForItemKeys and not other.noKeys then
+    for _, id in ipairs(ids) do
+      local level = other.Level(id)
+      if level and #one.ids < other.MAX_KEYS then
+        one.ids[#one.ids + 1], one.keys[#one.keys + 1], one.want[id] = id, C_AuctionHouse.MakeItemKey(id, level), true
+      end
+    end
+  end
+  if #one.ids > 1 then jobs[#jobs + 1] = one else one.want = {} end
+  for _, id in ipairs(ids) do
+    if not one.want[id] then jobs[#jobs + 1] = { kind = "browse", id = id, name = NameOf(id), br = def.lo } end
+  end
   wideFound = nil
   if set.wide then jobs[#jobs + 1] = { kind = "wide", pages = 0, checked = 0, cands = {}, seen = {}, br = def.lo } end
   local db = ns.DB()
   db.buyScans = db.buyScans or {}
-  scan = { t = time(), at = GetTime(), br = def.lo, list = #ids, wide = set.wide or nil }
+  scan = { t = time(), at = GetTime(), br = def.lo, list = #ids, wide = set.wide or nil, matsKept = kept > 0 and kept or nil, v = db.addonVersion }
+  if other.showAt then scan.open, other.showAt = math.floor((GetTime() - other.showAt) * 100 + 0.5) / 100, nil end  -- opened this long before
   scan.zone, scan.sub = Where()
   db.buyScans[#db.buyScans + 1] = scan
   while #db.buyScans > MAX_SCANS do table.remove(db.buyScans, 1) end
@@ -1152,6 +1313,10 @@ end
 -- The browse answer: which versions of the item are listed, and their lowest price.
 local function OnBrowseResults()
   local job = current
+  if job and job.kind == "keys" then
+    if Stale(job) or job.scan ~= scan then Done(job) else other.OnKeys(job) end
+    return
+  end
   if job and job.kind == "wide" then
     if Stale(job) then Done(job) return end
     local results = C_AuctionHouse.GetBrowseResults() or {}
@@ -1167,7 +1332,7 @@ local function OnBrowseResults()
   local results = C_AuctionHouse.GetBrowseResults() or {}
   local mine = {}
   for _, r in ipairs(results) do
-    if r.itemKey and r.itemKey.itemID == job.id then mine[#mine + 1] = r end
+    if r.itemKey and r.itemKey.itemID == job.id and other.Listed(r) then mine[#mine + 1] = r end
   end
   if job.mixed and not Stale(job) then
     if #mine > 0 then job.maybe = mine end
@@ -1190,19 +1355,22 @@ end
 
 -- The versions of the item that are listed (none: an empty list): its row, and a search for each one under the limit.
 function other.Take(job, mine)
+  if mine ~= job.maybe then other.Learn(job.id, mine) end      -- (someone else's answer may leave versions out)
+  other.Found(job.id, job.name, mine, job.br)
+  Done(job)
+end
+function other.Found(id, name, mine, br)
   local f = { checked = true, listed = 0 }
-  found[job.id] = f
+  found[id] = f
   Count("answered")
-  local lim = Limit(job.id)
+  local lim = Limit(id)
   for _, r in ipairs(mine) do
     f.listed = f.listed + (r.totalQuantity or 0)
     if r.minPrice and (not f.cheapest or r.minPrice < f.cheapest) then f.cheapest, f.key = r.minPrice, r.itemKey end
     if lim and r.minPrice and r.minPrice <= lim then  -- something under the limit: fetch the auctions
-      table.insert(jobs, 1, { kind = "item", id = job.id, key = r.itemKey, name = job.name, br = job.br, price = r.minPrice })
-      scanTotal = scanTotal + 1
+      other.AddItem({ kind = "item", id = id, key = r.itemKey, name = name, br = br, price = r.minPrice })
     end
   end
-  Done(job)
 end
 
 -- The wider scan's answer, a page at a time: green armor and weapons of the bracket's item levels that are
@@ -1210,7 +1378,35 @@ end
 -- Wands are left out: wands made by enchanters can't be disenchanted, the auction house doesn't say
 -- which wand was made and which dropped, and a cheap wand priced as a weapon looked like the best deal
 -- of all.
+--
+-- The answer comes cheapest first (all 33 recorded searches, 282 pages, none out of order). So once a page ends above the highest limit any green of the level
+-- can have, no later page can hold a bargain, and none is asked for (1.1.7). Not if the prices ever came out of order.
+function other.TopLimit()
+  local def, top = Def(), 0
+  for ilvl = def.lo, def.hi do
+    for _, class in ipairs({ 2, 4 }) do
+      local lim = WideLimit(0, ilvl, class)
+      if not lim then return nil end              -- a price is missing: every page, as before
+      top = math.max(top, lim)
+    end
+  end
+  return top
+end
+function other.PastLimits(job, results)
+  local last = job.last or 0
+  for _, r in ipairs(results or {}) do
+    local p = r.minPrice
+    if p then
+      if p < last then job.unsorted = true end
+      last = p
+    end
+  end
+  job.last = last
+  local top = not job.unsorted and other.TopLimit()
+  job.past = top and last > top or nil
+end
 TakeWide = function(job, results)
+  other.PastLimits(job, results)
   local s, def = Br()
   local blocked = (ns.DB().queue or {}).blocked or {}
   for _, r in ipairs(results or {}) do
@@ -1237,7 +1433,8 @@ end
 -- More pages to read, or queue the auction searches for the best candidates.
 MoreOrFinishWide = function(job)
   local api = C_AuctionHouse
-  if job.pages < WIDE_PAGES and api.HasFullBrowseResults and api.RequestMoreBrowseResults and not api.HasFullBrowseResults() then
+  other.Heard(job)
+  if not job.past and job.pages < WIDE_PAGES and api.HasFullBrowseResults and api.RequestMoreBrowseResults and not api.HasFullBrowseResults() then
     if #flight > 0 or other.paused or other.Landing() or other.ask.Dialog() then      -- the purchase first: this message would throw it out
       job.hold, job.tok = true, job.tok + 1       -- (its time limit is off)
       other.Retry()
@@ -1247,10 +1444,11 @@ MoreOrFinishWide = function(job)
     Count("pages")
     ns.Tape("Q", "more")
     queue.ask, queue.askAt = job, GetTime()
+    other.Asked(job, "more")
     api.RequestMoreBrowseResults()
     ArmTimeout(job)
   else
-    job.partial = api.HasFullBrowseResults and not api.HasFullBrowseResults() or nil
+    job.partial = not job.past and api.HasFullBrowseResults and not api.HasFullBrowseResults() or nil
     FinishWide(job)
   end
 end
@@ -1258,14 +1456,11 @@ end
 FinishWide = function(job)
   if current ~= job then return end
   table.sort(job.cands, function(a, b) return (a.limit - a.price) > (b.limit - b.price) end)
-  local at = 1                                    -- behind a look at an old find you clicked: that click is waiting
-  while jobs[at] and jobs[at].look do at = at + 1 end
-  for i = math.min(#job.cands, WIDE_SEARCHES), 1, -1 do
+  for i = 1, math.min(#job.cands, WIDE_SEARCHES) do                -- (the best margins, then asked cheapest first)
     local c = job.cands[i]
     local name = (C_Item.GetItemNameByID and C_Item.GetItemNameByID(c.id)) or ("item " .. c.id)
-    table.insert(jobs, at, { kind = "item", id = c.id, key = c.key, name = name, wide = true, ilvl = c.ilvl,
-                            class = c.class, limit = c.limit, br = job.br, price = c.price })
-    scanTotal = scanTotal + 1
+    other.AddItem({ kind = "item", id = c.id, key = c.key, name = name, wide = true, ilvl = c.ilvl,
+                    class = c.class, limit = c.limit, br = job.br, price = c.price })
   end
   wideFound = { checked = job.checked, cands = #job.cands, partial = job.partial }
   if scan then scan.wideChecked, scan.wideCands, scan.widePartial = job.checked, #job.cands, job.partial end
@@ -1473,15 +1668,48 @@ local function Offer()
   end
   for _, l in ipairs(listings) do if not l.inflight then return l end end
 end
--- Ready to buy: the search is through, and nothing is waiting for an answer.
+-- What the button can offer before the search is through (1.1.7): the same listing it would offer at the end. The list searches are done, so
+-- the lowest price of every item still to look up is known, and none is below this one. And the game holds its auctions: no list search goes
+-- out any more, or one of someone else's would have let go of them (then the search goes on and fetches them again).
+function other.Early()
+  if not sweeping or other.paused or nextBr then return nil end
+  if current and Stale(current) then return nil end
+  local l = Offer()
+  if not l or not other.ask.held[KeyId(l.key)] then return nil end
+  local unit, mine = l.price / l.qty, pick and Picked(l)
+  local function later(j)                         -- j can only bring something that comes after l
+    if j.kind ~= "item" or j.look then return false end
+    if pick and Picked(j) then return mine and unit <= (j.price or 0) end   -- (a clicked row's own come first)
+    return mine or unit <= (j.price or 0)
+  end
+  if current and not later(current) then return nil end
+  for _, j in ipairs(jobs) do if not later(j) then return nil end end
+  return l
+end
+-- While the button can buy, the search keeps out of the way: a question of its own would grey the button for about half a second. The next
+-- one goes REST seconds after the button came up, HOLD seconds after a purchase, and not while the mouse is on the button (HOVER at most).
+other.REST, other.HOVER, other.SHOP = 1.5, 10, 5
+function other.Rest(job)
+  if job.look or not (panel and panel:IsShown()) or not other.Early() then other.restAt = nil return false end
+  if not Ready() then return false end            -- (it waits for the game first)
+  local now = GetTime()
+  if not other.restAt then
+    other.restAt = now
+    Update()
+  end
+  if other.boughtAt and other.boughtAt > other.restAt then other.restAt = other.boughtAt end      -- (from the last purchase)
+  return now - other.restAt < other.REST or (other.boughtAt and now - other.boughtAt < other.HOLD) or (other.restTill and now < other.restTill)
+    or (now - other.restAt < other.HOVER and buyBtn:IsMouseOver()) or false
+end
+-- Ready to buy: nothing is waiting for an answer, and the search is through or can't find anything that comes before.
 local function Armed()
-  return Offer() ~= nil and not nextBr and not sweeping and not Locked() and not current
+  return Offer() ~= nil and not nextBr and not Locked() and not current and (not sweeping or other.Early() ~= nil)
 end
 
 -- The listing's item searched again (one query, first in line), when what the panel holds of it is old.
 local function LookAgainAt(l)
   if current and current.kind == "item" and SameKey(current.key, l.key) then return end
-  for _, j in ipairs(jobs) do if j.kind == "item" and SameKey(j.key, l.key) then return end end
+  for i = #jobs, 1, -1 do if jobs[i].kind == "item" and SameKey(jobs[i].key, l.key) then table.remove(jobs, i) end end      -- (it goes now)
   table.insert(jobs, 1, { kind = "item", id = l.id, key = l.key, name = l.name, wide = l.wide, ilvl = l.ilvl,
                           class = l.class, limit = l.limit, br = l.br, price = l.price / l.qty, look = true })
   Count("oldLooks")
@@ -1542,6 +1770,7 @@ local function Buy()
   local db = ns.DB()
   local age = SearchAge(l)                        -- nil: something else was searched since (it buys all the same)
   local try = { t = time(), g = math.floor(GetTime() * 100 + 0.5) / 100, id = l.id, p = l.price, a = l.auctionID, w = l.wide or nil, br = l.br, ev = {},
+                early = sweeping or nil,          -- early: bought before the search was through
                 age = age, stale = not age or nil, kept = not ready or nil,    -- kept: clicked before the game was ready
                 place = not ready and other.after.waits and true or nil,      -- place: it takes the place of the game's own refresh
                 gold = not ready and not other.after.done and true or nil }   -- gold: the one before was paid, "purchased" not in yet
@@ -1924,7 +2153,7 @@ local function RowText(id, p)
   if u then
     return string.format("%s  from %s, no answer: look again", Named("|cffc0c0c0"), Short(u.price)), 1, u.price
   end
-  if lim and f.cheapest <= lim and not sweeping then  -- there were some: bought, skipped or gone since
+  if lim and f.cheapest <= lim and not (sweeping and other.Coming(id)) then  -- there were some: bought, skipped or gone since
     return string.format("%s  |cff909090none left under %s|r", Named("|cff909090"), Short(lim)), 3, 0
   end
   if lim == 0 and why == "no prices" then
@@ -2167,6 +2396,7 @@ UpdateButton = function()
   if not (panel and panel:IsShown()) then return end
   PaintBrackets()
   local l = Offer()
+  local early = sweeping and other.Early()
   local wait
   if nextBr then
     buyBtn:SetText(string.format("Switching to %s after this purchase", ns.LevelName(nextBr)))
@@ -2177,7 +2407,7 @@ UpdateButton = function()
   elseif other.paused then
     buyBtn:SetText(string.format("Paused, %d to go: click to carry on", #jobs + (current and 1 or 0)))
     buyBtn:Enable()
-  elseif sweeping then
+  elseif sweeping and not early then
     buyBtn:SetText(string.format("Searching the list... (%d of %d)", math.max(math.min(scanTotal - #jobs, scanTotal), 1), scanTotal))
     buyBtn:Disable()
   elseif l then
@@ -2200,6 +2430,7 @@ UpdateButton = function()
         buyBtn:SetText("Buy " .. l.name .. "  " .. Short(l.price))
         buyBtn:Enable()
         shown = l
+        if scan and not scan.first then scan.first = math.floor((GetTime() - scan.at) * 100 + 0.5) / 100 end   -- seconds to a button you can press
         local b = lastTry                         -- kept with the last click: how long until the button was back
         if b and not b.try.rdy and b.visit == visit.id and not InFlight(b) then
           b.try.rdy = math.floor((GetTime() - b.at) * 100 + 0.5) / 100
@@ -2219,6 +2450,9 @@ UpdateButton = function()
     top = "The search is paused while you shop. "
   elseif sweeping and other.ask.q then
     top = "The search waits for your answer in the auction house window. "
+  elseif early then
+    top = string.format(pick and Picked(early) and "The cheapest of the row you clicked. Click it again for the cheapest of all. Still to look up: %d more. "
+      or "The cheapest of all. Still to look up: %d more under the limits. ", #jobs + (current and 1 or 0))
   elseif sweeping then
     top = #listings > 0 and string.format("Searching your list: %d under the limits so far. ", #listings)
       or "Searching your list, then the cheapest is offered. "
@@ -2678,6 +2912,7 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
     ahOpen = true
     ItemInfoEvents(true)
     visit.n, visit.spent, note = 0, 0, nil
+    other.showAt = GetTime()
     queue.Reset()
     fresh, lastMoney = nil, GetMoney()
     wipe(skipped)
@@ -2701,6 +2936,7 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
     other.paused, other.hand, other.lookedFor, other.lookedAt, other.wanted, other.theirsAt = nil, nil, nil, nil, nil, nil
     other.ask.Reset()
     waitShow = nil
+    other.wait, other.restAt, other.restTill, other.showAt = nil, nil, nil, nil
     other.Cover()                                 -- off: nothing is searched any more
     queue.Report()
     queue.Reset()
@@ -2720,7 +2956,7 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
       -- a list search that had to wait its turn went out after it was asked for (a purchase's repeat isn't a search)
       if not (other.echo and GetTime() - other.echo < 0.5) then wipe(other.ask.held) end
     end
-    local ours = current and (current.kind == "browse" or current.kind == "wide")
+    local ours = other.Browsing()
     if not ours then OnOtherResults() return end
     fresh = nil
     if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
@@ -2741,7 +2977,10 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
     if sweeping and S().pauseShop and other.OnList() then other.hand = GetTime() end
   elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
     other.Answered()
-    if other.Browsing() and current.mixed and not Stale(current) then
+    if current and current.kind == "keys" then
+      Count("failures")
+      if not current.mixed then other.ByName(current, {}) end
+    elseif other.Browsing() and current.mixed and not Stale(current) then
       other.Settle(current)
     elseif current and current.kind == "browse" then
       Count("failures")

@@ -1,10 +1,10 @@
--- Part of Disenchant Tally, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
--- Disenchant Tally: the button board
+-- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
+-- Disenchant Dealer: the button board
 -- Every chat command on a button, a tick box or a small box to type a price in, so nothing needs typing
 -- into chat. Each button runs the same /dtally command you could type (and its chat line still confirms
 -- it), so the board and the commands can never disagree.
 -- Opens with /dtally, a middle- or Ctrl-click on the minimap icon, the gear on the disenchant bar,
--- the statistics window or the buy panel, or a key (Key Bindings, AddOns, Disenchant Tally).
+-- the statistics window or the buy panel, or a key (Key Bindings, AddOns, Disenchant Dealer).
 --
 -- The look (a dark window, gold headings, tabs along the top, each option with a line of explanation
 -- under it and room around it) follows the idea of Disenchantry's windows (x_Raven_x, MIT); the code is
@@ -398,7 +398,7 @@ local function BuyPage(p)
     function() Cmd("buy reset") end, "reset")
   p:Paragraph("Add or remove single items on the Items tab.")
   p:Section("Keys")
-  p:Paragraph("Key Bindings, AddOns, Disenchant Tally: \"Buy the best listing\" and \"Skip the best listing\". "
+  p:Paragraph("Key Bindings, AddOns, Disenchant Dealer: \"Buy the best listing\" and \"Skip the best listing\". "
     .. "A key press counts as a click, so with the auction house open you can tap a key for each purchase.")
   p:Finish()
 end
@@ -498,7 +498,7 @@ local function Create()
 
   local title = board:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
   title:SetPoint("TOPLEFT", 16, -14)
-  title:SetText("Disenchant Tally")
+  title:SetText("Disenchant Dealer")
   local close = CreateFrame("Button", nil, board, "UIPanelCloseButton")
   close:SetPoint("TOPRIGHT", -4, -4)
   close:SetScript("OnClick", function() board:Hide() end)

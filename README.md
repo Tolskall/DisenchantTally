@@ -1,4 +1,6 @@
-# Disenchant Tally
+# Disenchant Dealer
+
+Called Disenchant Tally up to 1.1.6. The folder and the saved data keep the old name.
 
 An addon for WoW Forever (1.60.1) that logs every disenchant and shows what gear is worth to disenchant.
 

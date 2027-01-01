@@ -1,4 +1,5 @@
-Disenchant Tally 1.1.6, for WoW Forever (1.60.1)
+Disenchant Dealer 1.1.7, for WoW Forever (1.60.1)
+(Called Disenchant Tally up to 1.1.6. The folder, your saved data, your keys and /dtally keep the old name.)
 by Tolskall
 
 Logs every disenchant (the item, what came out, whether an Arcane Salvager was down), shows what gear is worth to
@@ -13,7 +14,7 @@ INSTALL
 START HERE
   Type /dtally, or middle-click the minimap icon: a board with a button or tick box for everything, each with a line
   saying what it does. Minimap icon: left-click opens the disenchant bar, right-click the statistics.
-  Keys: Esc > Options > Key Bindings > AddOns > Disenchant Tally.
+  Keys: Esc > Options > Key Bindings > AddOns > Disenchant Dealer.
 
 THE DISENCHANT BAR
   Shows the next item worth disenchanting, its value and how many are queued. Left-click disenchants it, right-click
@@ -35,7 +36,8 @@ ARCANE SALVAGER
 THE BUY PANEL
   Opens beside the auction house and searches your buy list once. The big button names the cheapest listing under its limit: left-click buys
   it, right-click skips it. Nothing is ever bought without your press, and one press buys one item.
-  The button works once the search is done, and waits for the answer to each purchase before the next one. After a purchase
+  The button works as soon as the cheapest listing of all is known, usually before the search is done: the rest is looked up while
+  you aren't buying, so the button greys for about half a second now and then. It waits for the answer to each purchase before the next one. After a purchase
   the auction house itself is busy for about a second and a half, half of it with a refresh of its own. The button comes back
   as soon as your purchase is confirmed (answered, and "purchased" or your gold gone by exactly its price), for a moment: a
   click then goes before that refresh. While you buy, other addons' question for your own auctions waits: it goes out once, 2
@@ -104,7 +106,7 @@ COMMANDS (the board has a button for nearly all of them)
   /dtally mail, market, gold, selftest, new, errors, errors clear
 
 LICENSE AND CREDITS
-  Disenchant Tally is free software under the GNU General Public License, version 3 (LICENSE.txt). You may use, change and
+  Disenchant Dealer is free software under the GNU General Public License, version 3 (LICENSE.txt). You may use, change and
   share it under that license; it comes with no warranty. It was written with Claude, Anthropic's AI.
 
   Code and data from others:

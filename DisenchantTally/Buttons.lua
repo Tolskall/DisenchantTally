@@ -1,12 +1,12 @@
--- Part of Disenchant Tally, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
--- Disenchant Tally: buttons, so nothing needs typing.
+-- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
+-- Disenchant Dealer: buttons, so nothing needs typing.
 -- Minimap button: left-click opens the disenchant bar, right-click the statistics, middle- or Ctrl-click the button
 -- board. The bar and the board can have a key binding too.
 
 local _, ns = ...
 local say = ns.say
 
--- Key bindings (Esc > Options > Key Bindings > AddOns > Disenchant Tally) call these.
+-- Key bindings (Esc > Options > Key Bindings > AddOns > Disenchant Dealer) call these.
 BINDING_NAME_DISENCHANTTALLY_BAR = "Open or close the disenchant bar"
 function DisenchantTally_ToggleBar() if ns.commands.bar then ns.commands.bar() end end
 
@@ -71,7 +71,7 @@ local function Create()
   button:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
   button:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-    GameTooltip:SetText("Disenchant Tally")
+    GameTooltip:SetText("Disenchant Dealer")
     GameTooltip:AddLine("Left: disenchant bar", 1, 1, 1)
     GameTooltip:AddLine("Right: statistics", 1, 1, 1)
     GameTooltip:AddLine("Middle or Ctrl: all buttons", 1, 1, 1)

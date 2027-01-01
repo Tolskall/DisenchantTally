@@ -1,4 +1,4 @@
--- Part of Disenchant Tally, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
+-- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
 -- DisenchantTally self-check and what's new.
 --
 -- The self-check runs a few seconds after each login and asks the game itself: is every function, event and
@@ -12,6 +12,7 @@ local CHECK_DELAY = 8     -- seconds after login, so Auctionator and TSM have th
 
 -- What each version added, newest first. Only versions you can notice in game are listed.
 local NOTES = {
+  { "1.1.7", "New name: Disenchant Dealer. Your saved data, settings, keys and /dtally stay as they were. The buy button comes up much sooner after you open the auction house or click a level. Your list is asked for in one question where the game allows it, the cheapest find is looked up first, and the button works as soon as nothing cheaper can still come; the rest is looked up while you aren't buying. Reagent prices seen less than 5 minutes ago aren't asked for again. \"Any green\" stops at the first page that is over every limit." },
   { "1.1.6", "The buy button comes back sooner more often: a purchase now counts as confirmed when it is answered and your gold went down by exactly its price, even if the auction house's \"purchased\" is still to come. And while you buy, other addons' question for your own auctions waits until 2 seconds after your last purchase, or your next mouse click off the panel: it used to push your next click out of the line. Still one purchase at a time, one click each." },
   { "1.1.5", "The buy button comes back as soon as your purchase is confirmed. A click then goes out before the auction house's own refresh, which saves up to about 0.7 seconds a purchase. That moment is short; if you miss it, the button comes back a little later, as before. It is still one purchase at a time. Now and then the auction house drops such an early click: nothing is bought, and the panel says to click again." },
   { "1.1.4", "\"Pause search while I shop\" moved from the board's Settings tab to its Buy panel tab, under Searching. Your choice is kept. After some purchases (about 4 in 10) the buy button comes back about 0.3 seconds sooner: the game keeps a click made then and sends it as soon as the auction house is free. The rest of the wait is the auction house's own." },
@@ -30,7 +31,7 @@ local FIRST_TIME_NOTES = 1   -- someone who has never seen these notes gets the 
 -- Everything the addon calls in C_ namespaces. Keep in step with the code: the test bench checks it.
 local FUNCTIONS = {
   "C_AddOns.GetAddOnMetadata", "C_AuctionHouse.GetBrowseResults", "C_AuctionHouse.GetItemSearchResultInfo",
-  "C_AuctionHouse.GetNumItemSearchResults", "C_AuctionHouse.PlaceBid", "C_AuctionHouse.QueryOwnedAuctions", "C_AuctionHouse.SendBrowseQuery",
+  "C_AuctionHouse.GetNumItemSearchResults", "C_AuctionHouse.PlaceBid", "C_AuctionHouse.QueryOwnedAuctions", "C_AuctionHouse.SendBrowseQuery", "C_AuctionHouse.SearchForItemKeys",
   "C_AuctionHouse.SendSearchQuery", "C_AuctionHouse.IsThrottledMessageSystemReady",
   "C_AuctionHouse.GetNumCommoditySearchResults", "C_AuctionHouse.GetCommoditySearchResultInfo",
   "C_AuctionHouse.MakeItemKey", "C_AuctionHouse.GetItemKeyInfo",
