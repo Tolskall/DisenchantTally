@@ -190,7 +190,7 @@ local function Keep(d, g, why)
   if why == "unknown" and math.abs(d) >= CHAT_MIN then
     C_Timer.After(CHAT_WAIT, ns.Safe(function()
       if r.why ~= "unknown" then return end                     -- named since (a quest's money)
-      say(string.format("Gold went %s %s and I can't tell why (%s). It's in the gold record (/dtally gold, or the gold line on the board).",
+      say(string.format("Gold went %s %s and I can't tell why (%s). It's in the gold record (/ddealer gold, or the gold line on the board).",
         d < 0 and "down" or "up", Money(math.abs(d)), table.concat({ z or "?", s }, ", ")))
     end))
   end
@@ -336,7 +336,7 @@ function ns.GoldDay()
   return GoldNow() or last, total, order, away
 end
 
--- /dtally gold: the last 24 hours in chat, with every change nothing explained.
+-- /ddealer gold: the last 24 hours in chat, with every change nothing explained.
 ns.commands = ns.commands or {}
 ns.commands.gold = function()
   local cut, me = time() - DAY, Who()

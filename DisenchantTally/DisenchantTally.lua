@@ -15,7 +15,7 @@ local ADDON, ns = ...
 local DE_SPELL_ID = 13262
 local SALVAGER_ITEM_ID = 279985
 local SALVAGER_NAME = "Arcane Salvager"
-local SALVAGER_SECONDS = 15 * 60  -- how long /dtally placed marks disenchants as Salvager
+local SALVAGER_SECONDS = 15 * 60  -- how long /ddealer placed marks disenchants as Salvager
 local SALVAGER_BUFF = 1283701     -- the buff you have next to a placed Arcane Salvager (ID from Disenchantry, MIT)
 -- A placed Salvager is a camp object: it stands 15 minutes, needs a campfire nearby, and every camp object
 -- shares a 1-hour cooldown (WoW Forever camping guides).
@@ -127,7 +127,7 @@ local function RecordError(err)
   list[#list + 1] = { msg = msg, stack = debugstack and debugstack(2, 6, 0) or nil, n = 1, first = time(), last = time(), v = VERSION }
   if not warnedError then
     warnedError = true
-    say("|cffff6060hit an error.|r /dtally errors shows it, for a bug report.")
+    say("|cffff6060hit an error.|r /ddealer errors shows it, for a bug report.")
   end
 end
 -- How long this addon's handlers take, for bug reports: { [tag] = { [event] = { calls, ms,
@@ -480,7 +480,7 @@ local function TakePaid(name, held, peek)
   return p
 end
 
--- /dtally undo puts the price back for the next one.
+-- /ddealer undo puts the price back for the next one.
 local function GivePaidBack(name, p)
   if not (Usable(name) and type(name) == "string" and p) then return end
   db.paid = db.paid or {}
@@ -609,7 +609,7 @@ local function HasSalvagerBuff()
   return ok and Usable(aura) and type(aura) == "table"
 end
 
--- /dtally placed marks the next 15 minutes by hand, in case the buff is ever missed.
+-- /ddealer placed marks the next 15 minutes by hand, in case the buff is ever missed.
 local function PlacedRecently()
   local since = SecondsSinceSalvager()
   return since ~= nil and since <= SALVAGER_SECONDS
@@ -729,7 +729,7 @@ local function SalvagerClock()
   return ""
 end
 
--- byHand: /dtally placed, which marks the next 15 minutes. Placing one is just noted; its buff decides.
+-- byHand: /ddealer placed, which marks the next 15 minutes. Placing one is just noted; its buff decides.
 local function MarkSalvager(source, byHand, extra)
   local ev = { t = time(), source = source }
   if extra then for k, v in pairs(extra) do ev[k] = v end end
@@ -1305,7 +1305,7 @@ local function WatchSalvager()
   MarkSalvager(now and "buff on" or "buff off", false, now and SalvagerBuffTiming() or nil)
   if not now and session.lastSalvAt and GetTime() - session.lastSalvAt < 600 and not db.noSalvWarn then
     say("|cffff6060Salvager buff gone:|r you've left its range, or it has run out. Disenchants from now on are plain"
-      .. " until you're next to one again. (/dtally salvwarn turns this warning off.)")
+      .. " until you're next to one again. (/ddealer salvwarn turns this warning off.)")
     if UIErrorsFrame then UIErrorsFrame:AddMessage("Salvager buff gone", 1, 0.35, 0.35) end
     local kit = _G["SOUNDKIT"]                         -- Blizzard's sound list (SharedXML)
     if PlaySound and kit and kit.RAID_WARNING then pcall(PlaySound, kit.RAID_WARNING) end
@@ -1467,9 +1467,9 @@ end, "log"))
 ----------------------------------------------------------------------------------------------
 -- Slash commands
 ----------------------------------------------------------------------------------------------
-local HELP = "Buttons: /dtally alone opens a board with a button for everything; the minimap icon (left: bar, right: stats, middle or ctrl: the board). Commands: /dtally bar, /dtally bartip, /dtally stats, /dtally session, /dtally placed, /dtally salvager, /dtally buffs, /dtally block, /dtally blocked, /dtally unblock, /dtally protect, /dtally tooltip, /dtally quiet, /dtally undo, /dtally errors, /dtally salvwarn, /dtally salvplace, /dtally buy (buy list at the auction house), /dtally mail (mailbox record), /dtally gold (gold record), /dtally barmail, /dtally barprofit, /dtally selftest, /dtally new (what changed)"
+local HELP = "Buttons: /ddealer alone opens a board with a button for everything; the minimap icon (left: bar, right: stats, middle or ctrl: the board). Commands: /ddealer bar, /ddealer bartip, /ddealer stats, /ddealer session, /ddealer placed, /ddealer salvager, /ddealer buffs, /ddealer block, /ddealer blocked, /ddealer unblock, /ddealer protect, /ddealer tooltip, /ddealer quiet, /ddealer undo, /ddealer errors, /ddealer salvwarn, /ddealer salvplace, /ddealer buy (buy list at the auction house), /ddealer mail (mailbox record), /ddealer gold (gold record), /ddealer barmail, /ddealer barprofit, /ddealer selftest, /ddealer new (what changed)"
 
--- Where things stand, in a few lines: for /dtally help and the top of the button board.
+-- Where things stand, in a few lines: for /ddealer help and the top of the button board.
 local function StatusLines()
   local lines = {}
   local since = SecondsSinceSalvager()
@@ -1494,13 +1494,13 @@ local function StatusLines()
 end
 ns.StatusLines = StatusLines
 
-SLASH_DISENCHANTTALLY1 = "/dtally"
+SLASH_DISENCHANTTALLY1, SLASH_DISENCHANTTALLY2 = "/ddealer", "/dtally"   -- (the second: the command up to 1.1.7)
 SlashCmdList.DISENCHANTTALLY = Safe(function(msg)
   if not db then return end
   msg = (msg or ""):lower():match("^%s*(.-)%s*$")
   local cmd, rest = msg:match("^(%S*)%s*(.-)$")
   if msg == "" and ns.ToggleBoard then
-    ns.ToggleBoard()                                 -- /dtally alone: the button board
+    ns.ToggleBoard()                                 -- /ddealer alone: the button board
   elseif ns.commands[cmd] then
     ns.commands[cmd](rest)
   elseif msg == "stats chat" then
@@ -1511,7 +1511,7 @@ SlashCmdList.DISENCHANTTALLY = Safe(function(msg)
     db.manualSalvager = not db.manualSalvager or nil
     say("Marking every disenchant as Salvager: " .. (db.manualSalvager and "|cff40c040ON|r" or "|cffff6060OFF|r"))
   elseif msg == "placed" then
-    MarkSalvager("you typed /dtally placed", true)
+    MarkSalvager("you typed /ddealer placed", true)
   elseif msg == "buffs" then
     local b = PlayerBuffs()
     say(#b > 0 and ("Your buffs: " .. table.concat(b, ", ")) or "No readable buffs right now.")
@@ -1528,7 +1528,7 @@ SlashCmdList.DISENCHANTTALLY = Safe(function(msg)
     if msg == "errors clear" then db.errors = nil; say("Error list cleared.") return end
     if not db.errors or #db.errors == 0 then say("No errors recorded.") return end
     for _, e in ipairs(db.errors) do say(string.format("%dx (v%s) %s", e.n, tostring(e.v), e.msg)) end
-    say("/dtally errors clear empties the list.")
+    say("/ddealer errors clear empties the list.")
   elseif msg == "undo" then
     local e = table.remove(db.entries)
     if e and e.pw then GivePaidBack(e.name, e.paid) end

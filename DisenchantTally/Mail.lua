@@ -263,7 +263,7 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1)
   end
 end, "mail"))
 
--- /dtally mail: the last 24 hours from the mailbox record, in chat.
+-- /ddealer mail: the last 24 hours from the mailbox record, in chat.
 ns.commands.mail = function()
   local cut = time() - 86400
   local v, per = { b = 0, bs = 0, s = 0, ss = 0 }, {}

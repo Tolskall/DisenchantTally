@@ -5,14 +5,15 @@
 -- frame template the addon uses really there, did every file load to the end, are prices coming in?
 -- The result is saved (DisenchantTallyDB.selfCheck) for bug reports. Chat hears about it
 -- only on the first login of a new version, or when something that worked before has stopped working.
--- /dtally selftest runs it now and lists every check; /dtally new shows what changed in each version.
+-- /ddealer selftest runs it now and lists every check; /ddealer new shows what changed in each version.
 local _, ns = ...
 
 local CHECK_DELAY = 8     -- seconds after login, so Auctionator and TSM have their prices loaded
 
 -- What each version added, newest first. Only versions you can notice in game are listed.
 local NOTES = {
-  { "1.1.7", "New name: Disenchant Dealer. Your saved data, settings, keys and /dtally stay as they were. The buy button comes up much sooner after you open the auction house or click a level. Your list is asked for in one question where the game allows it, the cheapest find is looked up first, and the button works as soon as nothing cheaper can still come; the rest is looked up while you aren't buying. Reagent prices seen less than 5 minutes ago aren't asked for again. \"Any green\" stops at the first page that is over every limit." },
+  { "1.1.8", "The first search of a level after you log in is no longer held up by reagent prices: the game skips a question about a reagent it hasn't loaded yet, so all of them are loaded when the auction house opens, and a skipped question is asked again at once. New command: /ddealer, with everything the old one did; the old one still works." },
+  { "1.1.7", "New name: Disenchant Dealer. Your saved data, settings and keys stay as they were. The buy button comes up much sooner after you open the auction house or click a level. Your list is asked for in one question where the game allows it, the cheapest find is looked up first, and the button works as soon as nothing cheaper can still come; the rest is looked up while you aren't buying. Reagent prices seen less than 5 minutes ago aren't asked for again. \"Any green\" stops at the first page that is over every limit." },
   { "1.1.6", "The buy button comes back sooner more often: a purchase now counts as confirmed when it is answered and your gold went down by exactly its price, even if the auction house's \"purchased\" is still to come. And while you buy, other addons' question for your own auctions waits until 2 seconds after your last purchase, or your next mouse click off the panel: it used to push your next click out of the line. Still one purchase at a time, one click each." },
   { "1.1.5", "The buy button comes back as soon as your purchase is confirmed. A click then goes out before the auction house's own refresh, which saves up to about 0.7 seconds a purchase. That moment is short; if you miss it, the button comes back a little later, as before. It is still one purchase at a time. Now and then the auction house drops such an early click: nothing is bought, and the panel says to click again." },
   { "1.1.4", "\"Pause search while I shop\" moved from the board's Settings tab to its Buy panel tab, under Searching. Your choice is kept. After some purchases (about 4 in 10) the buy button comes back about 0.3 seconds sooner: the game keeps a click made then and sends it as soon as the auction house is free. The rest of the wait is the auction house's own." },
@@ -22,9 +23,9 @@ local NOTES = {
   { "1.1.0", "The first version for everyone. The buy panel buys one item at a time: when the search is done, the button names the cheapest listing under its limit, and it waits for the answer to each purchase before the next one." },
   { "1.0.6", "The buy panel shows what the materials are worth: under the buy button stands each dust, essence and shard the chosen level's items can disenchant into, with its price now. When the limits count one lower (its average of the last three days), that price is behind it in grey. A material without a price says \"no price yet\". It changes with the level you click." },
   { "1.0.4", "The disenchant bar no longer gets \"blocked from an action only available to the Blizzard UI\" when you press it with a spell cursor (the glowing hand) up: the same press clears the cursor and disenchants the item shown. Leaving the auction house puts one line in chat with how your clicks went. An item bought in the auction house's own window is no longer also written down as a purchase from the panel. At the mailbox, prices kept for items you no longer have are dropped, so they stop standing in front of the right ones. The mailbox record and the gold record now keep their last 50,000 entries instead of 3,000." },
-  { "1.0.3", "What you paid: disenchants now get the prices of the items in your bags, in the order they came out of the mail. Disenchanting some while more of the same item were still in the mail left extra prices behind, and later ones were logged with those old prices. Old prices from your mail are dropped the next time you disenchant that item; what is already in your log stays as it is. The board: a gold line on the Main tab (your gold and the last 24 hours; click it for the breakdown) in place of the Gold record and Mailbox record buttons (/dtally gold and /dtally mail still work). The Buy panel tab has the level buttons, so you can change every level's limits away from the auction house. The arrow on the disenchant bar opens this session's statistics under it, live. Statistics: \"By level\" is one row a level with icons, and each tab says what it covers. The buy panel starts searching sooner and no longer stops while your mouse is on the auction list (click the list to use it during a search); a long buy list scrolls with the mouse wheel." },
-  { "1.0.2", "Buy panel: six more crafted greens on the starting lists. 26-30: Lesser Wizard's Robe, Silvered Bronze Gauntlets, Azure Silk Vest, Green Iron Gauntlets. 31-35: Silk Headband. 36-40: Guardian Gloves. If you already have lists, the new items join them the first time you open each bracket; your own items and limits stay, and one you remove stays off (/dtally buy remove with its link or ID, or the board's Items tab if you have one in your bags)." },
-  { "1.0.0", "The first version. /dtally opens a board with a button for everything; middle-click the minimap icon does too. The disenchant bar, the statistics and the buy panel each have a page or button there. Prices come from Auctionator or TSM, so have one of them installed." },
+  { "1.0.3", "What you paid: disenchants now get the prices of the items in your bags, in the order they came out of the mail. Disenchanting some while more of the same item were still in the mail left extra prices behind, and later ones were logged with those old prices. Old prices from your mail are dropped the next time you disenchant that item; what is already in your log stays as it is. The board: a gold line on the Main tab (your gold and the last 24 hours; click it for the breakdown) in place of the Gold record and Mailbox record buttons (/ddealer gold and /ddealer mail still work). The Buy panel tab has the level buttons, so you can change every level's limits away from the auction house. The arrow on the disenchant bar opens this session's statistics under it, live. Statistics: \"By level\" is one row a level with icons, and each tab says what it covers. The buy panel starts searching sooner and no longer stops while your mouse is on the auction list (click the list to use it during a search); a long buy list scrolls with the mouse wheel." },
+  { "1.0.2", "Buy panel: six more crafted greens on the starting lists. 26-30: Lesser Wizard's Robe, Silvered Bronze Gauntlets, Azure Silk Vest, Green Iron Gauntlets. 31-35: Silk Headband. 36-40: Guardian Gloves. If you already have lists, the new items join them the first time you open each bracket; your own items and limits stay, and one you remove stays off (/ddealer buy remove with its link or ID, or the board's Items tab if you have one in your bags)." },
+  { "1.0.0", "The first version. /ddealer opens a board with a button for everything; middle-click the minimap icon does too. The disenchant bar, the statistics and the buy panel each have a page or button there. Prices come from Auctionator or TSM, so have one of them installed." },
 }
 local FIRST_TIME_NOTES = 1   -- someone who has never seen these notes gets the newest one, not all of them
 
@@ -57,7 +58,7 @@ local EVENTS = {
   "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED", "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT",
   "AUCTION_HOUSE_THROTTLED_SYSTEM_READY", "BAG_UPDATE_DELAYED", "COMMODITY_SEARCH_RESULTS_UPDATED", "CHAT_MSG_LOOT", "GET_ITEM_INFO_RECEIVED",
   "GLOBAL_MOUSE_DOWN", "GLOBAL_MOUSE_UP",
-  "ITEM_LOCKED", "ITEM_SEARCH_RESULTS_UPDATED", "LOOT_OPENED", "LOOT_READY", "MAIL_CLOSED", "MAIL_FAILED", "MAIL_SHOW",
+  "ITEM_KEY_ITEM_INFO_RECEIVED", "ITEM_LOCKED", "ITEM_SEARCH_RESULTS_UPDATED", "LOOT_OPENED", "LOOT_READY", "MAIL_CLOSED", "MAIL_FAILED", "MAIL_SHOW",
   "MAIL_SUCCESS", "MAIL_INBOX_UPDATE",
   "MODIFIER_STATE_CHANGED",
   "PLAYER_ENTERING_WORLD", "PLAYER_LEAVING_WORLD", "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_MONEY", "PLAYER_REGEN_DISABLED",
@@ -140,7 +141,7 @@ local function Run()
   for _, name in ipairs(FILES) do
     if not (ns.loaded and ns.loaded[name]) then stopped[#stopped + 1] = name .. ".lua" end
   end
-  check(#FILES, stopped, "files that stopped loading partway (see /dtally errors)")
+  check(#FILES, stopped, "files that stopped loading partway (see /ddealer errors)")
 
   check(1, (db and type(db.entries) == "table") and {} or { "DisenchantTallyDB" }, "saved data didn't load")
 

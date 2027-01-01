@@ -16,7 +16,7 @@ local GetItemInfo = C_Item.GetItemInfo
 local say, Money, Usable = ns.say, ns.Money, ns.Usable
 
 local queue = {}          -- eligible items in bag order
-local held = {}           -- items kept back, each with a reason (for /dtally protect list)
+local held = {}           -- items kept back, each with a reason (for /ddealer protect list)
 local doomed = {}         -- ["bag:slot"] = { id, t }: just disenchanted, still sitting in the slot
 local lastClicked         -- { id, bag, slot, at } for the last item the button was fired at
 local bar, nextBtn, refreshPending
@@ -166,7 +166,7 @@ local function Unstick(self)
 end
 
 -- What the bar does about the Salvager (ns.SalvagerPlan): "on", "away", "place" or "none".
--- With "Place a Salvager from the bar" off (/dtally salvplace) it never places one or asks.
+-- With "Place a Salvager from the bar" off (/ddealer salvplace) it never places one or asks.
 local function Plan()
   if S().noSalvPlace or not ns.SalvagerPlan then return "off" end
   return ns.SalvagerPlan()
@@ -192,7 +192,7 @@ end
 -- "currently equipped" comparisons) and sits over the screen while you click, so by default the
 -- button only shows how to use it, in a tooltip of its own that holds no item and that other
 -- addons don't touch. The hint goes away on the first click. Hold Shift for the item's full tooltip.
--- /dtally bartip short | off | full
+-- /ddealer bartip short | off | full
 ----------------------------------------------------------------------------------------------
 ---@type GameTooltip?
 local tip
@@ -240,7 +240,7 @@ local function Rounded(c)
   return c .. "s"
 end
 
--- "  |  session +12g 30s, 21g/h": this session's profit on the bar (/dtally barprofit to hide it).
+-- "  |  session +12g 30s, 21g/h": this session's profit on the bar (/ddealer barprofit to hide it).
 local function ProfitTag()
   if S().noProfit or not ns.SessionProfit then return "" end
   local p = ns.SessionProfit()
@@ -300,7 +300,7 @@ local function UpdateBar(tick)
   else
     PutIcon(nil)
     Put(bar.text, "Nothing to disenchant")
-    Put(bar.sub, #held > 0 and (#held .. " kept back: /dtally protect list") or (ProfitTag():gsub("^  |  ", "")))
+    Put(bar.sub, #held > 0 and (#held .. " kept back: /ddealer protect list") or (ProfitTag():gsub("^  |  ", "")))
   end
 end
 
@@ -444,7 +444,7 @@ local function CreateBar()
         if h.price then                               -- the bar said "click to do them anyway"
           priceOverride = true
           say("Price check off until you /reload or log out: the held-back items are on the bar now. "
-            .. "Click again to disenchant. (/dtally protect price turns the check off for good.)")
+            .. "Click again to disenchant. (/ddealer protect price turns the check off for good.)")
           Refresh()
           return
         end
@@ -452,7 +452,7 @@ local function CreateBar()
     end
     if button == "RightButton" and self.item then
       Block(self.item.id, "you")
-      say("Blocked " .. (self.item.link or "item") .. ". /dtally unblock to undo.")
+      say("Blocked " .. (self.item.link or "item") .. ". /ddealer unblock to undo.")
       Refresh()
     end
   end))
@@ -516,7 +516,7 @@ end
 
 ----------------------------------------------------------------------------------------------
 -- The mailbox: auction house purchases come in the mail. Leave the mailbox with more to disenchant
--- than you came with, and the bar opens by itself. /dtally barmail turns that off.
+-- than you came with, and the bar opens by itself. /ddealer barmail turns that off.
 ----------------------------------------------------------------------------------------------
 local atMailbox, queuedAtMail
 
@@ -581,7 +581,7 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
       s.fails[lastClicked.id] = (s.fails[lastClicked.id] or 0) + 1
       if s.fails[lastClicked.id] >= 2 then           -- once can be bad timing; twice means it really can't
         Block(lastClicked.id, "refused")
-        say("The game refused that item twice, so it's blocked. /dtally blocked to see the list.")
+        say("The game refused that item twice, so it's blocked. /ddealer blocked to see the list.")
       end
       lastClicked = nil
       Soon()
@@ -637,12 +637,12 @@ ns.commands.bartip = function(rest)
   local mode = TipMode()
   say("Hovering the disenchant button shows: " .. (mode == "short" and "a short hint, gone on your first click"
     or mode == "off" and "nothing" or "the item's full tooltip") .. ". Shift always shows the full tooltip.")
-  if rest == "" then say("Change with /dtally bartip short | off | full.") end
+  if rest == "" then say("Change with /ddealer bartip short | off | full.") end
 end
 
 ns.commands.block = function(rest)
   local id = ItemFrom(rest)
-  if not id then say("Shift-click an item into the command, or open /dtally bar so I know which one.") return end
+  if not id then say("Shift-click an item into the command, or open /ddealer bar so I know which one.") return end
   Block(id, "you")
   say("Blocked " .. ns.ItemName(id) .. ".")
   Soon()
@@ -657,7 +657,7 @@ ns.commands.unblock = function(rest)
     id = last
   end
   if id and s.blocked[id] then s.blocked[id] = nil; say("Unblocked " .. ns.ItemName(id) .. ".") Soon()
-  else say("That item isn't blocked. /dtally blocked lists them; /dtally unblock all clears the list.") end
+  else say("That item isn't blocked. /ddealer blocked lists them; /ddealer unblock all clears the list.") end
 end
 
 ns.commands.blocked = function()
@@ -690,7 +690,7 @@ ns.commands.protect = function(rest)
   say(string.format("Keeping back: items worth more sold than disenchanted %s, blues %s, epics %s, above item level %s.",
     s.protect and "|cff40c040yes|r" or "no", s.blues and "no" or "|cff40c040yes|r", s.epics and "no" or "|cff40c040yes|r",
     s.maxIlvl and tostring(s.maxIlvl) or "none"))
-  say("Change with /dtally protect price | blues | epics | ilvl <number> (blank to clear), or /dtally protect list.")
+  say("Change with /ddealer protect price | blues | epics | ilvl <number> (blank to clear), or /ddealer protect list.")
   Soon()
 end
 ns.loaded = ns.loaded or {}

@@ -92,7 +92,7 @@ ns.commands.minimap = function()
   s.hide = not s.hide or nil
   if not button then Create() end
   if s.hide then button:Hide() else button:Show() end
-  say("Minimap button " .. (s.hide and "hidden. /dtally minimap brings it back." or "shown."))
+  say("Minimap button " .. (s.hide and "hidden. /ddealer minimap brings it back." or "shown."))
 end
 ns.loaded = ns.loaded or {}
 ns.loaded.Buttons = true

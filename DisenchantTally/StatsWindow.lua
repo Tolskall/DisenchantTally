@@ -639,7 +639,7 @@ end
 ----------------------------------------------------------------------------------------------
 -- Commands
 ----------------------------------------------------------------------------------------------
--- /dtally session: the session in chat.
+-- /ddealer session: the session in chat.
 -- Gold and bag materials, start of the session against now.
 local function LedgerChat()
   local led = ns.Ledger and ns.Ledger()

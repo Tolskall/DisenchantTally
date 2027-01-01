@@ -15,7 +15,7 @@ Nothing is bought or disenchanted without your press.
 ## Install
 
 1. Copy the `DisenchantTally` folder into `World of Warcraft\_forever_\Interface\AddOns`.
-2. Restart the game and type `/dtally`.
+2. Restart the game and type `/ddealer` (the old `/dtally` still works).
 
 For prices you need Auctionator or TradeSkillMaster (TSM). It is made for the English client.
 

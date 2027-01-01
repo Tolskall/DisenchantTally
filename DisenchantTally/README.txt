@@ -1,5 +1,5 @@
-Disenchant Dealer 1.1.7, for WoW Forever (1.60.1)
-(Called Disenchant Tally up to 1.1.6. The folder, your saved data, your keys and /dtally keep the old name.)
+Disenchant Dealer 1.1.8, for WoW Forever (1.60.1)
+(Called Disenchant Tally up to 1.1.6. The folder, your saved data and your keys keep the old name, and the old command /dtally still works.)
 by Tolskall
 
 Logs every disenchant (the item, what came out, whether an Arcane Salvager was down), shows what gear is worth to
@@ -12,7 +12,7 @@ INSTALL
   has little to go on. Made for the English client; not tried on others.
 
 START HERE
-  Type /dtally, or middle-click the minimap icon: a board with a button or tick box for everything, each with a line
+  Type /ddealer, or middle-click the minimap icon: a board with a button or tick box for everything, each with a line
   saying what it does. Minimap icon: left-click opens the disenchant bar, right-click the statistics.
   Keys: Esc > Options > Key Bindings > AddOns > Disenchant Dealer.
 
@@ -22,7 +22,7 @@ THE DISENCHANT BAR
   the item's full tooltip. Paused in combat. The arrow in the bar's top left corner opens this session's statistics under it,
   live. Drag the bar by its left side or its edges.
   Kept back: items that sell for more than their materials, epics (and blues, if you choose), anything above an item
-  level you set, items you block, and items that can't be disenchanted. /dtally protect list says what and why.
+  level you set, items you block, and items that can't be disenchanted. /ddealer protect list says what and why.
 
 TOOLTIPS
   What a piece of gear disenchants for after the 5% auction house cut, with and without the Salvager. It uses your own
@@ -82,28 +82,28 @@ THE BUY PANEL
 
 RECORDS
   Statistics: this session, today, all time and by level, with what you paid and the profit.
-  Mailbox record (/dtally mail): auction purchases and sales, read from the receipts when you take the mail;
+  Mailbox record (/ddealer mail): auction purchases and sales, read from the receipts when you take the mail;
   the last 10,000 (50,000 up to 1.1.1; older ones are dropped).
   What you sell a day: from your sold mails over 7 days, how many disenchants' worth you sell. A material carrying a
   fifth or more of a disenchant's value counts; the slowest seller sets the pace.
   Gold record: every gold change with its reason, the last 10,000 (50,000 up to 1.1.1). The gold line on the board's Main tab shows your gold
-  and the last 24 hours; click it for where it came from and where it went (/dtally gold puts it in chat).
+  and the last 24 hours; click it for where it came from and where it went (/ddealer gold puts it in chat).
 
 YOUR DATA
   Everything stays on your computer, in WTF\Account\<account>\SavedVariables\DisenchantTally.lua. The addon sends nothing
   to anyone. That file holds your characters' names, purchases and gold, so look through it before you share it.
 
 IF SOMETHING GOES WRONG
-  /dtally errors lists errors the addon has hit; /dtally selftest checks that everything it uses is there. Put both in a
+  /ddealer errors lists errors the addon has hit; /ddealer selftest checks that everything it uses is there. Put both in a
   bug report, with the version above.
 
 COMMANDS (the board has a button for nearly all of them)
-  /dtally bar, stats, session, session new, undo, minimap, tooltip, quiet, bartip short|off|full
-  /dtally block, blocked, unblock [item|all], protect [list|price|blues|epics|ilvl <number>]
-  /dtally placed, salvager, salvwarn, salvplace, buffs, barprofit, barmail
-  /dtally buy, buy list, buy add <item> [price], buy remove <item>, buy limit [weapons] <price>, buy auto, buy wide,
+  /ddealer bar, stats, session, session new, undo, minimap, tooltip, quiet, bartip short|off|full
+  /ddealer block, blocked, unblock [item|all], protect [list|price|blues|epics|ilvl <number>]
+  /ddealer placed, salvager, salvwarn, salvplace, buffs, barprofit, barmail
+  /ddealer buy, buy list, buy add <item> [price], buy remove <item>, buy limit [weapons] <price>, buy auto, buy wide,
          buy pause, buy reset
-  /dtally mail, market, gold, selftest, new, errors, errors clear
+  /ddealer mail, market, gold, selftest, new, errors, errors clear
 
 LICENSE AND CREDITS
   Disenchant Dealer is free software under the GNU General Public License, version 3 (LICENSE.txt). You may use, change and

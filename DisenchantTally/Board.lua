@@ -1,9 +1,9 @@
 -- Part of Disenchant Dealer, free software under the GNU GPL v3 (LICENSE.txt); credits in README.txt.
 -- Disenchant Dealer: the button board
 -- Every chat command on a button, a tick box or a small box to type a price in, so nothing needs typing
--- into chat. Each button runs the same /dtally command you could type (and its chat line still confirms
+-- into chat. Each button runs the same /ddealer command you could type (and its chat line still confirms
 -- it), so the board and the commands can never disagree.
--- Opens with /dtally, a middle- or Ctrl-click on the minimap icon, the gear on the disenchant bar,
+-- Opens with /ddealer, a middle- or Ctrl-click on the minimap icon, the gear on the disenchant bar,
 -- the statistics window or the buy panel, or a key (Key Bindings, AddOns, Disenchant Dealer).
 --
 -- The look (a dark window, gold headings, tabs along the top, each option with a line of explanation
@@ -303,7 +303,7 @@ local function MainPage(p)
   p:Section("Help")
   p:Button("What's new", "What changed in each version.", function() Cmd("new") end)
   p:Button("Your buffs", "Lists your buffs, to find the Salvager's if it isn't being seen.", function() Cmd("buffs") end)
-  p:Button("All commands in chat", "Every /dtally command, if you ever want to type one.", function() Cmd("help") end)
+  p:Button("All commands in chat", "Every /ddealer command, if you ever want to type one.", function() Cmd("help") end)
   p:Finish()
 end
 
@@ -569,7 +569,8 @@ Refresh = function()
     if ns.SafePrice then safe, now = ns.SafePrice(def.essence) end
     board.limitsNow:SetText(armor and safe and string.format("Right now: about |cffffffff%s|r for armor, |cffffffff%s|r for weapons, "
       .. "with %s counted at |cffffffff%s|r (%s now).", ns.ShortMoney(armor), ns.ShortMoney(weapon), def.essName,
-      ns.ShortMoney(safe), ns.ShortMoney(now)) or "No material prices yet.")
+      ns.ShortMoney(safe), ns.ShortMoney(now)) or ns.OwedName and ns.OwedName() and "No price for " .. ns.OwedName() .. ": what needs it isn't offered."
+      or "No material prices yet.")
   end
   if board.market and ns.MarketText then board.market:SetText(ns.MarketText()) end
   if item then

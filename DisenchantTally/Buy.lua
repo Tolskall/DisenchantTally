@@ -9,7 +9,7 @@
 --
 -- Limits: 90% of what the item disenchants for (with the Salvager), with every material counted at the
 -- lower of its price now and its average over the last three days, so one day's spike in Lesser Nether
--- doesn't raise what you pay. Never more than 70s for armor or 2g for weapons (/dtally buy limit).
+-- doesn't raise what you pay. Never more than 70s for armor or 2g for weapons (/ddealer buy limit).
 --
 -- The list is searched once (about 15 seconds), then the search stops: nothing more goes to the auction
 -- house until you press the panel's button, so it never gets in the way of your selling. The
@@ -390,6 +390,11 @@ end
 -- kept for the rest of that frame (GetTime() doesn't move within one) and while the averages stand.
 -- false = "worked out: unknown".
 local groupMemo, memoAt, memoGen = {}, nil, nil
+other.owed = {}                                   -- [reagent] = true: asked, and the auction house never answered (1.1.8)
+function other.Owes(mats)
+  if next(other.owed) then for id in pairs(mats) do if other.owed[id] then return true end end end
+  return false
+end
 local function GroupValue(ilvl, q, class, plainToo)
   local now, gen = GetTime(), ns.AggGen and ns.AggGen()
   if memoAt ~= now or memoGen ~= gen then wipe(groupMemo); memoAt, memoGen = now, gen end
@@ -398,9 +403,10 @@ local function GroupValue(ilvl, q, class, plainToo)
   if v == nil then
     local group = ns.Expected(ilvl, q, class, true, LIMIT_LOGS)
     if not group and plainToo then group = ns.Expected(ilvl, q, class, false, LIMIT_LOGS) end
-    v = group and SafeValue(group) or false
+    v = group and (other.Owes(group) and "owed" or SafeValue(group)) or false
     groupMemo[key] = v
   end
+  if v == "owed" then return nil, true end
   return v or nil
 end
 
@@ -427,10 +433,13 @@ local function Limit(id)
   local weapon = item.weapon
   local _, _, _, _, _, classID = GetItemInfoInstant(id)
   if classID then weapon = classID == 2 end
-  local v = DEValue(id)
-  if not v and Def().lo ~= HOME and not GetItemInfo(id) then  -- not loaded yet (just after a bracket click): the list
-    v = GroupValue(Def().lo + 2, 2, classID or (weapon and 2 or 4), true)  -- holds this bracket's items only
+  local v, owed = DEValue(id)
+  if not v and not owed and not GetItemInfo(id) then  -- not loaded yet (just after a bracket click): the list
+    local group, none = GroupValue(Def().lo + 2, 2, classID or (weapon and 2 or 4), true)  -- holds this bracket's items only
+    owed = none
+    if Def().lo ~= HOME then v = group end
   end
+  if owed then return 0, "no prices" end          -- a reagent's price is missing: buy nothing that needs it
   local lim, why
   if v then lim, why = math.floor(v * VALUE_SHARE), "value"
   elseif Def().lo ~= HOME then return 0, "no prices"  -- 45s is far over what a 26-30 green is worth: buy nothing
@@ -622,12 +631,15 @@ local function Stale(job) return job.dead or job.br ~= Def().lo end   -- dead: a
 -- Where a search's time goes, kept with its record (1.1.7). scan.q: every question as "letter, seconds since the start + seconds to its
 -- answer" (m a reagent, k the list in one question, n one item by name, w any green, p its next page, i one item's auctions).
 -- scan.waits: seconds the next question waited, by reason: game (not ready yet), mouse (on the auction list), others (another
--- search), buy (a purchase or its question), rest (the button could buy, so the search kept out of the way).
+-- search), buy (a purchase or its question), rest (the button could buy, so the search kept out of the way), load (details not loaded, 1.1.8).
+-- A capital letter: asked although the game hadn't loaded its details. "!": never sent.
 other.LETTER = { mat = "m", keys = "k", browse = "n", wide = "w", more = "p", item = "i" }
 function other.Asked(job, kind)
   if not (scan and job.scan == scan) then return end
   job.askedAt = GetTime()
-  if #(scan.q or "") < 900 then scan.q = (scan.q and scan.q .. " " or "") .. other.LETTER[kind] .. string.format("%.2f", GetTime() - scan.at) end
+  local letter = other.LETTER[kind]
+  if (kind == "mat" or kind == "item") and not other.Loaded(job.key) then letter = letter:upper() end
+  if #(scan.q or "") < 900 then scan.q = (scan.q and scan.q .. " " or "") .. letter .. string.format("%.2f", GetTime() - scan.at) end
 end
 function other.Heard(job)
   if not (job.askedAt and scan and job.scan == scan) then return end
@@ -819,7 +831,7 @@ ArmTimeout = function(job)
   C_Timer.After((job.kind == "mat" or job.kind == "keys" or (job.kind == "item" and not job.again)) and ITEM_TIMEOUT or QUERY_TIMEOUT, ns.Safe(function()
     if current ~= job or job.tok ~= tok then return end
     Count("timeouts")
-    if Stale(job) or (job.kind == "keys" and job.scan ~= scan) then Done(job) return end
+    if Stale(job) or ((job.kind == "keys" or job.kind == "mat") and job.scan ~= scan) then Done(job) return end
     if job.kind == "keys" then                    -- asked once more, then each item by its name
       if job.again then other.ByName(job, {}, job.mixed and 0 or other.MISSES) return end
       job.again, other.twiceAt = true, GetTime() + ITEM_TIMEOUT
@@ -859,7 +871,7 @@ ArmTimeout = function(job)
         table.insert(jobs, 1, job)
         Count("retries")
       else
-        other.MatPrice(job.id, nil)
+        other.NoAnswer(job)
       end
     elseif job.kind == "browse" then
       local f = found[job.id] or {}
@@ -1069,10 +1081,50 @@ function other.MatFresh(id)
   return at and GetTime() - at < other.MAT_SECS and other.matIn[id] == Where() and select(2, ns.UnitPrice(id)) == "auction house"
 end
 function other.MatPrice(id, price)                -- nil: no answer, or none for sale: Auctionator's price, then TSM's
+  if other.owed[id] and price then
+    if scan and other.heldIn == scan and other.listOut == scan and not S().noSearch then     -- this search already left something out for it
+      if sweeping then other.rescan = scan end
+      other.owedNote = "The price of " .. tostring(ns.ItemName(id)) .. " came late. Look again to search what needs it."
+      note = other.owedNote
+    elseif note and note == other.owedNote then
+      note = nil
+    end
+  end
+  other.owed[id] = nil
   ns.SetLivePrice(id, price)
   if price then other.matAt[id], other.matIn[id] = GetTime(), Where() end
   memoAt = nil                                    -- the group values kept for this frame used the old price
   Count(price and "matsLive" or "matsFailed")
+end
+-- No answer at all: a price of this visit that still stands is used, never an old saved one. What needs the reagent waits for "Look again".
+function other.NoAnswer(job)
+  other.MatPrice(job.id, nil)
+  if (other.matAt[job.id] or -1) >= (other.visitAt or 0) and other.matIn[job.id] == Where() and select(2, ns.UnitPrice(job.id)) == "auction house" then return end
+  other.owed[job.id], other.heldIn = true, scan
+  memoAt = nil
+  other.owedNote = "The auction house gave no price for " .. tostring(job.name) .. ". What needs it isn't offered. Look again to ask once more."
+  note = other.owedNote
+end
+-- The search is through and a reagent is still owed: it is asked for once more. Did its price come, the level is searched again, for what was
+-- held back. Only as the last part of a search: never once it has ended, while you shop, or with something to buy (then the note says it).
+function other.AskOwed()
+  if not (scan and ahOpen and sweeping) or other.paused or #listings > 0 or scan.br ~= Def().lo or S().noSearch then return end
+  if other.rescan == scan then
+    other.rescan = nil
+    other.StartScan(true)
+    return true
+  end
+  if scan.askedOwed or not next(other.owed) then return end
+  local mats = other.Materials()
+  for i = 1, math.min(#mats, other.MATS) do
+    if other.owed[mats[i]] then
+      jobs[#jobs + 1] = { kind = "mat", id = mats[i], key = C_AuctionHouse.MakeItemKey(mats[i]), name = ns.ItemName(mats[i]), br = scan.br }
+      scan.askedOwed = true
+    end
+  end
+end
+function other.OwedName()                         -- the chosen level's first reagent without an answer, for the limits lines
+  for _, id in ipairs(next(other.owed) and other.Materials() or {}) do if other.owed[id] then return ns.ItemName(id) end end
 end
 function other.OnMat(id)                          -- a reagent's auctions came: the panel's own search, or the window shows them
   local job = current and current.kind == "mat" and current.id == id and current or nil
@@ -1084,6 +1136,8 @@ function other.OnMat(id)                          -- a reagent's auctions came: 
   end
   if low then
     other.MatPrice(id, low)
+  elseif job and other.owed[id] then              -- none for sale after all: settled now, if the list is still to be asked
+    if other.listOut ~= scan then other.MatPrice(id, nil) end
   elseif job then                                 -- empty: the game often answers twice, so it is believed after a moment
     local at = GetTime()
     C_Timer.After(EMPTY_WAIT, ns.Safe(function()
@@ -1096,6 +1150,70 @@ function other.OnMat(id)                          -- a reagent's auctions came: 
   Update()
 end
 
+-- Now and then the game doesn't send a question about an item or reagent, and doesn't say so (1.1.8). Likely, not proven: it hasn't loaded the
+-- auction house details (GetItemKeyInfo) yet. Saved searches: 9 of 17 first ones of a level after a login lost questions, 1 of 18 later ones.
+-- Recordings: all 262 answered item questions were "sent" in the same moment; 8 never were, 7 of them for a version not yet answered in that
+-- login, 1 for a known one. So every level's reagents are loaded when the auction house opens (GetItemKeyInfo loads what it lacks; no auction
+-- message), a question waits for its details (LOAD seconds at most, while another reagent goes first), and whatever the cause, one that isn't
+-- "sent" is asked again at once. A reagent without any answer gives no limit: nothing that needs its price is offered (see other.NoAnswer).
+other.LOAD, other.UNSENT, other.UNSENTS = 1.5, 0.3, 3
+function other.Loaded(key) return C_AuctionHouse.GetItemKeyInfo(key) ~= nil end
+function other.LoadMats()
+  if not other.matIds then
+    local ids = {}
+    for _, def in ipairs(BRACKETS) do
+      for ilvl = def.lo, def.hi do
+        for _, class in ipairs({ 2, 4 }) do
+          for id in pairs(ns.Expected(ilvl, 2, class, false, math.huge) or {}) do ids[id] = true end
+        end
+      end
+    end
+    other.matIds = ids
+  end
+  for id in pairs(other.matIds) do other.Loaded(C_AuctionHouse.MakeItemKey(id)) end
+end
+-- True while the next question waits for its details. A reagent that has them goes before one that doesn't.
+function other.Loading(job)
+  if job.kind ~= "mat" and job.kind ~= "item" then return false end
+  local now = GetTime()
+  for i, j in ipairs(jobs) do
+    if j.kind ~= job.kind or (i > 1 and j.kind == "item") then break end
+    if other.Loaded(j.key) or (j.loadAt and now - j.loadAt >= other.LOAD) then
+      if i > 1 then table.insert(jobs, 1, table.remove(jobs, i)) end
+      return false
+    end
+    if not j.loadAt then
+      j.loadAt = now
+      Count("notLoaded")
+    end
+  end
+  return true
+end
+-- Asked, and not "sent" or "queued" within UNSENT seconds: the game dropped it. Again, after the other reagents; UNSENTS times at most.
+-- (Only once "sent" was ever seen: a client without that event goes by the time limits alone.)
+function other.Watch(job)
+  local tok = job.tok
+  C_Timer.After(other.UNSENT, ns.Safe(function()
+    if current ~= job or job.tok ~= tok or job.went or not other.sawSent then return end
+    job.unsent = (job.unsent or 0) + 1
+    Count("unsent")
+    if scan and job.scan == scan and job.askedAt and #scan.q < 900 then scan.q = scan.q .. "!" end
+    job.askedAt = nil
+    if job.scan ~= scan then Done(job) return end  -- "Look again" since: the new search has its own
+    if job.unsent < other.UNSENTS and not Stale(job) then
+      local at = 1
+      if job.kind == "mat" then while jobs[at] and jobs[at].kind == "mat" do at = at + 1 end end
+      table.insert(jobs, at, job)
+    elseif job.kind == "mat" then
+      if not Stale(job) then other.NoAnswer(job) end
+    elseif not Stale(job) then
+      return                                      -- an item: its time limit decides, as before
+    end
+    Done(job)
+    if Update then Update() end
+  end, "buy unsent"))
+end
+
 -- Sends the next query of the search. Nothing goes out while a purchase waits for its answer, and once
 -- the list has been searched nothing goes out at all until "Look again": while you sell, the panel is quiet.
 Pump = function()
@@ -1106,6 +1224,10 @@ Pump = function()
   end
   local job = jobs[1]
   if not job and other.Refetch() then job = jobs[1] end
+  if not job then
+    if other.AskOwed() then return end            -- (a new search began, and pumps by itself)
+    job = jobs[1]
+  end
   if job and other.paused then return end         -- you are shopping: one click on the button carries on
   other.Unpause()                                 -- (nothing was left to search)
   if not job then
@@ -1132,12 +1254,20 @@ Pump = function()
     other.Retry()
     return
   end
+  other.loading = other.Loading(job) or nil
+  if other.loading then
+    other.Waits("load")
+    other.Retry()
+    return
+  end
+  job = jobs[1]
   other.Waits(nil)
   other.restAt = nil
   table.remove(jobs, 1)
   Count("sent")
   current = job
   job.scan = job.scan or scan
+  if job.kind ~= "mat" then other.listOut = job.scan end
   other.Asked(job, job.kind)
   ns.Tape("Q", job.kind, job.id)                  -- for the test bench's recorder; nothing in play
   ArmTimeout(job)                                 -- first, so a query that errors can't leave the scan hanging
@@ -1149,9 +1279,10 @@ Pump = function()
     other.SendOurs(job, { searchString = "", sorts = BROWSE_SORTS, minLevel = Def().reqMin, maxLevel = Def().reqMax,
       filters = { QUALITIES[1] }, itemClassFilters = { { classID = 4 }, { classID = 2 } } })
   else                                            -- an item's auctions, or a reagent's
-    queue.ask, queue.askAt, other.sending = job, GetTime(), GetTime()
+    queue.ask, queue.askAt, other.sending, job.went = job, GetTime(), GetTime(), nil
     C_AuctionHouse.SendSearchQuery(job.key, ITEM_SORTS, true)
     other.sending = nil
+    other.Watch(job)
   end
   if Update then Update() end
 end
@@ -1234,13 +1365,14 @@ function other.Coming(id)                         -- is one of this item's looku
   return false
 end
 function other.AddItem(job)
+  other.Loaded(job.key)                           -- (its details are loaded by the time it is asked for)
   local at = #jobs + 1
   while at > 1 and jobs[at - 1].kind == "item" and not jobs[at - 1].look and (jobs[at - 1].price or 0) > job.price do at = at - 1 end
   table.insert(jobs, at, job)
   scanTotal = scanTotal + 1
 end
 
-local function StartScan()
+local function StartScan(more)                    -- more: the same search goes on for what was held back (other.AskOwed)
   if not ahOpen then return end
   if S().noSearch then
     for i = #listings, 1, -1 do                   -- a new limit or list: offers it no longer allows go
@@ -1252,10 +1384,11 @@ local function StartScan()
     if Update then Update() end
     return
   end
-  wipe(jobs); wipe(listings); wipe(found); wipe(skipped); wipe(unanswered)
+  wipe(jobs); wipe(listings); wipe(found); wipe(unanswered)
+  if not more then wipe(skipped) end
   other.paused, other.hand, other.restAt, other.restTill = nil, nil, nil, nil
   other.Waits(nil)
-  note = nil                                      -- a query still in flight finishes first, then these follow
+  if not more or note == other.owedNote then note = nil end      -- a query still in flight finishes first, then these follow
   local set, def = Br()
   local ids = {}
   for id in pairs(set.items) do ids[#ids + 1] = id end
@@ -1296,6 +1429,8 @@ local function StartScan()
   Pump()
   if Update then Update() end
 end
+
+other.StartScan = StartScan
 
 -- The first search of a visit: as soon as the game has the list items' details (their limits need them), a second at most.
 function other.Begin(visitNo, tries)
@@ -2217,6 +2352,8 @@ end
 
 local function LimitsText()
   local armor, weapon = TypicalLimit(4), TypicalLimit(2)
+  local owed = other.OwedName()
+  if owed then return "No price for " .. owed .. ": the auction house didn't answer. What needs it isn't offered." end
   if not armor and Def().lo ~= HOME then
     return "Not every material of " .. Def().label .. " has a price yet: nothing is offered until they do."
   end
@@ -2894,7 +3031,7 @@ end
 -- only at the auction house, so it is listened to only there.
 local function ItemInfoEvents(on)
   -- (the mouse: to know your own searches in the auction house window, see other.Shopped)
-  for _, e in ipairs({ "GET_ITEM_INFO_RECEIVED", "GLOBAL_MOUSE_DOWN", "GLOBAL_MOUSE_UP" }) do
+  for _, e in ipairs({ "GET_ITEM_INFO_RECEIVED", "ITEM_KEY_ITEM_INFO_RECEIVED", "GLOBAL_MOUSE_DOWN", "GLOBAL_MOUSE_UP" }) do
     pcall(on and ev.RegisterEvent or ev.UnregisterEvent, ev, e)
   end
 end
@@ -2912,12 +3049,13 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
     ahOpen = true
     ItemInfoEvents(true)
     visit.n, visit.spent, note = 0, 0, nil
-    other.showAt = GetTime()
+    other.showAt, other.visitAt = GetTime(), GetTime()
     queue.Reset()
     fresh, lastMoney = nil, GetMoney()
     wipe(skipped)
     other.ask.Reset()
     LoadNames()
+    other.LoadMats()
     if S().auto then
       ShowPanel(true)
       -- The auction house's own first search is out by then and other.First waits for its answer; up to 1.0.2
@@ -2927,6 +3065,7 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
     end
   elseif event == "AUCTION_HOUSE_CLOSED" then
     ahOpen = false
+    other.rescan, other.loading, other.heldIn, other.listOut = nil, nil, nil, nil
     other.LetGo(true)
     other.boughtAt = nil
     ItemInfoEvents(false)
@@ -3003,6 +3142,10 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
     OnDropped()
   elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED" or event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT"
       or event == "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED" then
+    if event ~= "AUCTION_HOUSE_THROTTLED_MESSAGE_RESPONSE_RECEIVED" then
+      other.sawSent = true
+      if current then current.went = true end
+    end
     if event == "AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED" then queue.OnQueued(); other.After("queued", type(queue.msg) == "table" and queue.msg or nil)
     elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT" then other.After("sent", queue.OnSent())
     else other.After("answer") end
@@ -3030,6 +3173,8 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
     UpdateButton()                                -- "Not enough gold" may no longer hold
   elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
     OnBlocked(a1, a2)
+  elseif event == "ITEM_KEY_ITEM_INFO_RECEIVED" then
+    if other.loading then Pump() end
   elseif event == "GET_ITEM_INFO_RECEIVED" then
     -- only the name of a buy list item, or of a material under the button, can change a row
     if a1 and (Br().items[a1] or (panel and panel.mat and panel.mat[a1])) then Update() end
@@ -3037,7 +3182,7 @@ ev:SetScript("OnEvent", ns.Safe(function(_, event, a1, a2, a3)
 end, "buy"))
 
 ----------------------------------------------------------------------------------------------
--- Commands: /dtally buy ...
+-- Commands: /ddealer buy ...
 ----------------------------------------------------------------------------------------------
 -- "45s", "1g20s", "1g 20s", "2500c"; a bare number is silver.
 local function ParsePrice(text)
@@ -3061,9 +3206,9 @@ local function ItemAndRest(text)
   return id, text:match("^%s*%d+%s*(.-)$") or ""
 end
 
-local HELP = "Buy list: /dtally buy (the panel, at the auction house), /dtally buy list, /dtally buy add <item> [price],"
-  .. " /dtally buy remove <item>, /dtally buy limit <price> (the most for armor), /dtally buy limit weapons <price>, /dtally buy wide,"
-  .. " /dtally buy auto, /dtally buy pause, /dtally buy reset. Prices like 45s or 1g20s."
+local HELP = "Buy list: /ddealer buy (the panel, at the auction house), /ddealer buy list, /ddealer buy add <item> [price],"
+  .. " /ddealer buy remove <item>, /ddealer buy limit <price> (the most for armor), /ddealer buy limit weapons <price>, /ddealer buy wide,"
+  .. " /ddealer buy auto, /ddealer buy pause, /ddealer buy reset. Prices like 45s or 1g20s."
 
 local function PrintList()
   local s, def = Br()
@@ -3129,7 +3274,7 @@ ns.commands.buy = function(rest)
   elseif cmd == "limit" then
     local weapons = arg:match("^weapons?%s+(.*)$")
     local price = ParsePrice(weapons or arg)
-    if not price then say("Give a price, like /dtally buy limit 70s or /dtally buy limit weapons 2g.") return end
+    if not price then say("Give a price, like /ddealer buy limit 70s or /ddealer buy limit weapons 2g.") return end
     if weapons then set.weaponLimit = price else set.limit = price end
     say(string.format("The most it will ever pay for %s: %s for armor, %s for weapons.", def.label, Short(Ceiling(false)), Short(Ceiling(true))))
     say(LimitsText())
@@ -3145,7 +3290,7 @@ ns.commands.buy = function(rest)
     say("No longer needed: the limit follows what the materials are worth now, Lesser Nether included.")
   elseif cmd == "auto" then
     s.auto = not s.auto
-    say("Buy panel opens and searches when you open the auction house: " .. (s.auto and "on" or "off (use /dtally buy)"))
+    say("Buy panel opens and searches when you open the auction house: " .. (s.auto and "on" or "off (use /ddealer buy)"))
   elseif cmd == "pause" then
     s.pauseShop = not s.pauseShop or nil
     say("The buy panel's search pauses when you search or open something in the auction house yourself: " .. (s.pauseShop and "on" or "off"))
@@ -3167,6 +3312,7 @@ ns.ChooseBracket, ns.BracketProfitText, ns.ChosenButton = ChooseBracket, ProfitT
 ns.BUY_DEFAULTS = { armor = ARMOR_CEILING, weapon = WEAPON_CEILING }
 ns.SafePrice, ns.TypicalLimit = SafePrice, TypicalLimit
 ns.BuyLimit = Limit
+ns.OwedName = other.OwedName
 ns.BuyAHOpen = function() return ahOpen and true or false end
 ns.ParsePrice = ParsePrice
 ns.loaded = ns.loaded or {}
