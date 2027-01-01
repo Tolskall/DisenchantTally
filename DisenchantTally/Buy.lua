@@ -2528,6 +2528,43 @@ local function PaintBrackets()
   ns.LightLevel(panel.noSearch, lo)
 end
 
+-- A steady look while you buy (1.1.9). Each purchase switches the button off and on again within a second, sometimes twice, and the game
+-- paints it grey and red each time: a flicker. It is still off at exactly the same moments (no click counts then); only its look stays,
+-- with the next item's name and price on it: CALM seconds after a click, and BRIEF seconds of any wait in the FEW seconds after one.
+-- A longer wait greys it out and says why, as before, and then it stays grey until it is really on again. Not while your click made it look
+-- an item up again: that one you wait for.
+other.CALM, other.BRIEF, other.FEW = 1.8, 0.7, 5
+function other.Calm(l)                            -- how much longer it may look ready; nil: show it as it is
+  local b, now = lastTry, GetTime()
+  if not (b and l) or b.visit ~= visit.id or b.grey or now - b.at >= other.FEW then return nil end
+  if other.wanted == l.auctionID or current and current.look then return nil end
+  if other.Gold() < l.price + (Locked() and flight[1].price or 0) then return nil end
+  local till = b.at + other.CALM
+  if waitFrom and not Locked() then till = math.max(till, waitFrom + other.BRIEF) end
+  if till <= now then b.grey = true return nil end
+  return till - now
+end
+function other.Dress(calm)
+  local over = calm and buyBtn.over or false
+  buyBtn.calm = calm or false
+  buyBtn:SetDisabledFontObject(not calm and "GameFontDisable" or over and "GameFontHighlight" or "GameFontNormal")
+  local art = "Interface\\Buttons\\UI-Panel-Button-" .. (calm and "Up" or "Disabled")
+  for _, part in ipairs({ "Left", "Middle", "Right" }) do if type(buyBtn[part]) == "table" then buyBtn[part]:SetTexture(art) end end
+  buyBtn.glow:SetShown(over)
+end
+function other.Hover()                            -- its label: only while a click does something, or is about to
+  local tip = buyBtn.over and (buyBtn:IsEnabled() or buyBtn.calm) and (other.paused and "Carry on searching" or "Left: buy. Right: skip.") or nil
+  local mine = GameTooltip:IsOwned(buyBtn)
+  if tip and not (mine and buyBtn.tip == tip) then
+    GameTooltip:SetOwner(buyBtn, "ANCHOR_TOP")
+    GameTooltip:SetText(tip)
+    GameTooltip:Show()
+  elseif mine and not tip then
+    GameTooltip:Hide()
+  end
+  buyBtn.tip = tip
+end
+
 UpdateButton = function()
   shown = nil                                     -- until the button names one, no click buys anything
   if not (panel and panel:IsShown()) then return end
@@ -2582,6 +2619,19 @@ UpdateButton = function()
     buyBtn:Enable()
   end
   if not wait then waitFrom = nil end
+  if buyBtn:IsEnabled() then
+    buyBtn.calm = false
+    buyBtn.glow:Hide()
+    if lastTry then lastTry.grey = nil end
+  else
+    local calm = (wait or Locked()) and not nextBr and not other.paused and (not sweeping or early) and other.Calm(l)
+    if calm then
+      buyBtn:SetText("Buy " .. l.name .. "  " .. Short(l.price))
+      UpdateLater("calm", calm + 0.02)
+    end
+    other.Dress(calm and true or false)
+  end
+  other.Hover()
   local top
   if other.paused then
     top = "The search is paused while you shop. "
@@ -2894,6 +2944,13 @@ local function CreatePanel()
   buyBtn = CreateFrame("Button", "DisenchantTallyBuyButton", panel, "UIPanelButtonTemplate")
   buyBtn:SetSize(306, 30)
   buyBtn:SetPoint("BOTTOMLEFT", 12, 64 + under)
+  buyBtn.glow = buyBtn:CreateTexture(nil, "OVERLAY")     -- the game's own glow under the mouse, which it leaves out while the button is off
+  buyBtn.glow:SetTexture("Interface\\Buttons\\UI-Panel-Button-Highlight")
+  buyBtn.glow:SetTexCoord(0, 0.625, 0, 0.6875)
+  buyBtn.glow:SetBlendMode("ADD")
+  buyBtn.glow:SetAllPoints()
+  buyBtn.glow:Hide()
+  if buyBtn.SetMotionScriptsWhileDisabled then buyBtn:SetMotionScriptsWhileDisabled(true) end     -- its hover label stays too
   -- Mouse clicks and key presses both land here. Some arrive as a press and a release, some as one of
   -- the two, so each acts on whichever comes first and ignores its other half.
   buyBtn:RegisterForClicks("AnyDown", "AnyUp")
@@ -2925,14 +2982,14 @@ local function CreatePanel()
     end
     Buy()
   end))
-  buyBtn:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText(other.paused and "Carry on searching" or "Left: buy. Right: skip.")
-    GameTooltip:Show()
-  end)
-  buyBtn:SetScript("OnLeave", function()
-    GameTooltip:Hide()
-  end)
+  local function over(on)
+    buyBtn.over = on
+    if buyBtn.calm then other.Dress(true) end
+    other.Hover()
+  end
+  buyBtn:SetScript("OnEnter", ns.Safe(function() over(true) end, "buy button"))
+  buyBtn:SetScript("OnLeave", ns.Safe(function() over(false) end, "buy button"))
+  buyBtn:SetScript("OnHide", ns.Safe(function() over(false) end, "buy button"))
 
   panel.mats = {}                                 -- the materials and their prices, between the button and the footer
   for i = 1, other.MATS do
