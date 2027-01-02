@@ -2,7 +2,7 @@
 ## Title: Disenchant Dealer
 ## Notes: Logs every disenchant, shows disenchant value on tooltips, gives you a one-button disenchant bar, and a buy-list panel at the auction house.
 ## Author: Tolskall
-## Version: 1.1.9
+## Version: 1.1.10
 ## Category: Professions
 ## IconTexture: Interface\Icons\INV_Enchant_Disenchant
 ## X-License: GPL-3.0

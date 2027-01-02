@@ -1,4 +1,4 @@
-Disenchant Dealer 1.1.9, for WoW Forever (1.60.1)
+Disenchant Dealer 1.1.10, for WoW Forever (1.60.1)
 (Called Disenchant Tally up to 1.1.6. The folder, your saved data and your keys keep the old name, and the old command /dtally still works.)
 by Tolskall
 
@@ -45,6 +45,9 @@ THE BUY PANEL
   back once the refresh is through. The auction house drops such an early click now and then: nothing is bought, and the
   panel says to click again. If the game ignores a click, the panel notices at once and looks the item up again.
   If a listing was found over a minute ago, the first click looks it up again and the next one buys it.
+  The list: each item's cheapest price, and how far that is under or over its limit. The row with the gold bar is the one on
+  the big button; grey rows are over their limit. The mouse on a row shows its whole line, and on the line above
+  the list how the limits are worked out. With nothing to buy the big button is grey, and a click on it looks again.
   Level brackets: five buttons (26-30 to 46-50) pick what to buy, on the panel and on the board's Buy panel tab. Each has
   its own list, limits and "any green" box.
   "No search", beside the levels: the panel stays open and searches nothing until you click a level. The auction house
@@ -53,8 +56,8 @@ THE BUY PANEL
   more when you click it.
   Under the big button: each dust, essence and shard the chosen level's items can disenchant into, with its price now, and
   in grey the lower price the limits count it at, if there is one. One without a price says "no price yet".
-  Each search looks these prices up at the auction house first. If one gets no answer, or none is for sale, Auctionator's
-  price is used, then TSM's; the mouse on it says which. Click one to open it in the auction house's own window, ready to buy.
+  Each search looks these prices up at the auction house first. If none is for sale, Auctionator's price is used,
+  then TSM's; the mouse on it says which. If one gets no answer, what needs it isn't offered. Click one to open it in the auction house's own window, ready to buy.
   "Pause search while I shop" (the board's Buy panel tab, off at the start): the search stops as soon as you search or open
   something in the auction house yourself. One click on the big button carries on, and so does turning the box off.
   YOUR OWN VALUES. These are only starting points; change them on the board:

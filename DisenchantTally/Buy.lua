@@ -2247,9 +2247,6 @@ end
 ----------------------------------------------------------------------------------------------
 -- The panel
 ----------------------------------------------------------------------------------------------
--- One row of the list. p = { n, low } from the listings (nil when none is under the limit).
--- Returns the text, its group (0 under the limit, 1 over it, 2 not answered yet, 3 nothing to buy) and
--- where it sorts within the group (cheapest first).
 -- The colour code of an item's quality ("|cff1eff00" for green), as bags show it. A quality never changes,
 -- so each item is asked once; nil until the game has the item's info (the row keeps its old colour till then).
 local qualityHex = {}
@@ -2267,14 +2264,33 @@ local function ItemHex(id)
   return hex
 end
 
+-- How far a price is from its limit, for the last column; and whether it is over it.
+function other.Gap(price, lim)
+  local d = math.floor(math.abs(lim - price) + 0.5)
+  if d == 0 then return "at the limit", price > lim end
+  return Short(d) .. (price > lim and " over" or " under"), price > lim
+end
+-- What a row shows (1.1.10): its name on the left, and right-aligned the cheapest price and how far that is from the limit, or a short
+-- word instead (say). full: all of it in one line, for the mouse. grey: over its limit, nothing to buy at that price.
+function other.Columns(r, name, hex, price, gap, color)
+  color = r.grey and "|cff909090" or color
+  r.label = (r.grey and "|cff909090" or hex) .. name .. "|r" .. (r.n and r.n > 1 and " " .. color .. "x" .. r.n .. "|r" or "")
+  r.price = price and color .. Short(price) .. "|r" or nil
+  r.say = gap and color .. gap .. "|r" or nil
+  return r
+end
 -- One row of the list. p = { n, low } from the listings (nil when none is under the limit).
--- Returns the text, its group (0 under the limit, 1 over it, 2 not answered yet, 3 nothing to buy) and
+-- Returns the full text, its group (0 under the limit, 1 over it, 2 not answered yet, 3 nothing to buy) and
 -- where it sorts within the group (cheapest first). The name is in its quality colour; the rest of the
 -- line keeps the colour of its group (green under the limit, grey nothing to buy).
 local function RowText(id, p)
   local f, lim, why = found[id], Limit(id)
   local hex, name = ItemHex(id), NameOf(id)
   local function Named(fallback) return (hex or fallback) .. name .. "|r" end
+  if p and p.low > lim then                       -- its limit fell since the search: a click on it skips it
+    return string.format(lim == 0 and why == "no prices" and "%s  cheapest %s, a material has no price yet" or "%s  cheapest %s, limit %s",
+      Named("|cffc0c0c0"), Short(p.low), Short(lim)), 0, p.low
+  end
   if p then
     return string.format("%s  |cff40ff40%d under %s, from %s|r", Named("|cff40ff40"), p.n, Short(lim), Short(p.low)), 0, p.low
   end
@@ -2295,6 +2311,33 @@ local function RowText(id, p)
     return string.format("%s  |cff909090cheapest %s, a material has no price yet|r", Named("|cff909090"), Short(f.cheapest)), 1, f.cheapest
   end
   return string.format("%s  cheapest %s, limit %s", Named("|cffc0c0c0"), Short(f.cheapest), Short(lim)), 1, f.cheapest
+end
+
+-- The same row in columns. The cases are those of RowText, in its order.
+function other.ItemRow(r, p)
+  local id, f = r.what, found[r.what]
+  local lim, why = Limit(id)
+  lim = lim or 0
+  local GREY, WHITE, name, hex = "|cff909090", "|cffffffff", r.name, ItemHex(id)
+  local none = lim == 0 and why == "no prices"
+  if p then
+    local gap, over = other.Gap(p.low, lim)
+    r.n, r.grey = p.n, over
+    return other.Columns(r, name, hex or "|cff40ff40", p.low, none and "no limit yet" or gap, "|cff40ff40")
+  end
+  hex = hex or GREY
+  if not f then return other.Columns(r, name, hex, nil, not S().noSearch and "..." or lim > 0 and "limit " .. Short(lim) or nil, GREY) end
+  if f.failed then return other.Columns(r, name, hex, nil, "no answer", GREY) end
+  if f.listed == 0 or not f.cheapest then return other.Columns(r, name, hex, nil, "none listed", GREY) end
+  local u = Unanswered(id)
+  if u then return other.Columns(r, name, hex, u.price, "no answer", WHITE) end
+  if f.cheapest <= lim and not (sweeping and other.Coming(id)) then
+    return other.Columns(r, name, hex, nil, "none left under " .. Short(lim), GREY)
+  end
+  if none then return other.Columns(r, name, hex, f.cheapest, "no limit yet", GREY) end
+  local gap, over = other.Gap(f.cheapest, lim)
+  r.grey = over
+  return other.Columns(r, name, hex, f.cheapest, gap, WHITE)
 end
 
 -- A row's icon: the item's own, or a question mark for "Other greens". Greyed when there is nothing to buy.
@@ -2350,7 +2393,9 @@ local function ProfitText()
     Short(math.abs(each)), w.n < LIMIT_LOGS and "; too few to judge." or ".")
 end
 
-local function LimitsText()
+-- The limits in one line with the reasoning, for the chat. For the panel: the short line, and the reasoning for the mouse (1.1.10).
+-- A missing price is told in the line itself, in both.
+function other.Limits()
   local armor, weapon = TypicalLimit(4), TypicalLimit(2)
   local owed = other.OwedName()
   if owed then return "No price for " .. owed .. ": the auction house didn't answer. What needs it isn't offered." end
@@ -2365,9 +2410,12 @@ local function LimitsText()
   local safe, now = SafePrice(def.essence)
   local essence = safe and (safe < now and string.format(", %s counted at %s (it's %s now)", def.essName, Short(safe), Short(now))
     or string.format(", %s at %s", def.essName, Short(safe))) or ""
-  return string.format("Up to 90%% of the disenchant value%s: about %s for armor, %s for weapons.%s",
-    essence, Short(armor), Short(weapon), set.wide and string.format(" Also any green %s.", def.label) or "")
+  local why = "Up to 90% of the disenchant value" .. essence
+  local also = set.wide and string.format(" Also any green %s.", def.label) or ""
+  return string.format("%s: about %s for armor, %s for weapons.%s", why, Short(armor), Short(weapon), also),
+    string.format("Pays up to %s for armor, %s for weapons.", Short(armor), Short(weapon)), why .. "." .. also
 end
+local function LimitsText() return (other.Limits()) end
 
 -- The materials the chosen bracket's items can give, the likeliest from armor first: its list's items and, with "any
 -- green" on, armor and weapons alike (weapons of 26-30 give another essence). From the standard odds, not your logs, so
@@ -2421,7 +2469,10 @@ end
 local function Redraw()
   if not (panel and panel:IsShown()) then return end
   local set, def = Br()
-  panel.limits:SetText(LimitsText())
+  local long, short, why = other.Limits()
+  panel.limits:SetText(short or long)
+  panel.reason = why
+  if GameTooltip:IsOwned(panel.why) and panel.why.tip ~= why then other.WhyTip() end
   panel.profit:SetText(ProfitText())
   other.PaintMats()
   local per, wide = {}, nil                       -- one pass over the listings, however many there are
@@ -2431,29 +2482,38 @@ local function Redraw()
     else p = per[l.id]; if not p then p = { n = 0 }; per[l.id] = p end end
     local u = l.price / l.qty
     p.n = p.n + 1
-    if not p.low or u < p.low then p.low = u end
+    if not p.low or u < p.low then p.low, p.lim = u, l.wide and LimitOf(l) or l.limit end
   end end
   local rows = {}
   for id in pairs(set.items) do
     local text, order, rank = RowText(id, per[id])
-    rows[#rows + 1] = { text = text, order = order, rank = rank, name = NameOf(id), what = id }
+    rows[#rows + 1] = other.ItemRow({ full = text, order = order, rank = rank, name = NameOf(id), what = id }, per[id])
   end
   if set.wide then                                -- one row for everything the wider scan found
     local text, order, rank
     local u, un = Unanswered("wide")
-    local greens = string.format("%sOther greens %s|r", QualityHex(2) or "|cff40ff40", def.label)
+    local hex, name = QualityHex(2) or "|cff40ff40", "Other greens " .. def.label
+    local greens, r = hex .. name .. "|r", { name = "~", what = "wide" }
     if wide then
+      local gap, over = other.Gap(wide.low, wide.lim)
+      r.n, r.grey = wide.n, over
+      other.Columns(r, name, hex, wide.low, gap, "|cff40ff40")
       text, order, rank = string.format("%s  |cff40ff40%d under their value, from %s|r", greens,
         wide.n, Short(wide.low)), 0, wide.low
+      if over then text = string.format("%s  cheapest %s, limit %s", greens, Short(wide.low), Short(wide.lim)) end
     elseif u then
+      other.Columns(r, name, hex, u.price, "no answer", "|cffffffff")
       text, order, rank = string.format("%s  %d with no answer, from %s: look again", greens, un, Short(u.price)), 1, u.price
     elseif wideFound then
+      other.Columns(r, name, hex, nil, "none under their value", "|cff909090")
       text, order, rank = string.format("%s  |cff909090none under their value (%d looked at%s)|r", greens,
         wideFound.checked, wideFound.partial and ", not all" or ""), 3, 0
     else
+      other.Columns(r, name, hex, nil, not S().noSearch and "..." or nil, "|cff909090")
       text, order, rank = greens .. (S().noSearch and "" or "  |cff909090...|r"), 2, 0
     end
-    rows[#rows + 1] = { text = text, order = order, rank = rank, name = "~", what = "wide" }
+    r.full, r.order, r.rank = text, order, rank
+    rows[#rows + 1] = r
   end
   table.sort(rows, function(a, b)
     if a.order ~= b.order then return a.order < b.order end
@@ -2465,6 +2525,35 @@ local function Redraw()
   UpdateButton()
 end
 
+-- The row of the item the buy button names gets a gold bar and a gold tint (1.1.10). No name on the button: no row.
+function other.Mark()
+  for _, row in ipairs(panel.rows) do
+    local on = other.named ~= nil and row.what == other.named
+    if row.marked ~= on then
+      row.marked = on
+      row.tint:SetShown(on)
+      row.bar:SetShown(on)
+    end
+  end
+end
+-- The mouse on the limits line: how they are worked out. Nothing when a price is missing: the line says it all.
+function other.WhyTip()
+  panel.why.tip = panel.reason
+  if not panel.why.tip then GameTooltip:Hide() return end
+  GameTooltip:SetOwner(panel.why, "ANCHOR_TOP")
+  GameTooltip:SetText(panel.why.tip, 1, 1, 1, 1, true)
+  GameTooltip:Show()
+end
+-- The mouse on a row: what a click does, and the whole line.
+function other.RowTip(row)
+  local does = row.what == pick and "Back to the cheapest" or "Show in auction house"
+  row.tip = does .. (row.full or "")
+  GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+  GameTooltip:SetText(does)
+  if row.full then GameTooltip:AddLine(row.full, 1, 1, 1, true) end
+  GameTooltip:Show()
+end
+
 -- The list shows MAX_ROWS rows, so the buy button never moves; the mouse wheel goes through a longer one.
 function other.PaintRows()
   local rows = panel.list or {}
@@ -2473,11 +2562,22 @@ function other.PaintRows()
   panel.from = from
   for i = 1, MAX_ROWS do
     local r, row = rows[from + i], panel.rows[i]
-    row:SetText(r and ((r.what == pick and "|cffffd100>|r " or "") .. r.text) or "")
-    row.what = r and r.what
-    if r then SetRowIcon(row, r.what, r.order >= 2) end
+    row.what, row.full = r and r.what, r and r.full
+    if r then
+      row.name:SetText((r.what == pick and "|cffffd100>|r " or "") .. r.label)
+      row.price:SetText(r.price or "")
+      row.say:SetText(r.say or "")
+      local edge = r.price and row.price or r.say and row.say or row      -- the name gets all the room that is left
+      if row.edge ~= edge then
+        row.edge = edge
+        row.name:SetPoint("RIGHT", edge, edge == row and "RIGHT" or "LEFT", edge == row and -2 or -6, 0)
+      end
+      SetRowIcon(row, r.what, r.order >= 2 or r.grey or false)
+    end
     row:SetShown(r ~= nil)
+    if r and GameTooltip:IsOwned(row) and row:IsMouseOver() and row.tip ~= (r.what == pick and "Back to the cheapest" or "Show in auction house") .. r.full then other.RowTip(row) end
   end
+  other.Mark()
   panel.more:SetText(most > 0 and string.format("%d-%d of %d: scroll for the rest", from + 1, from + MAX_ROWS, #rows) or "")
   panel.thumb:SetShown(most > 0)
   if most > 0 then
@@ -2544,13 +2644,22 @@ function other.Calm(l)                            -- how much longer it may look
   if till <= now then b.grey = true return nil end
   return till - now
 end
+function other.Art(art)
+  art = "Interface\\Buttons\\UI-Panel-Button-" .. art
+  for _, part in ipairs({ "Left", "Middle", "Right" }) do if type(buyBtn[part]) == "table" then buyBtn[part]:SetTexture(art) end end
+end
 function other.Dress(calm)
   local over = calm and buyBtn.over or false
   buyBtn.calm = calm or false
   buyBtn:SetDisabledFontObject(not calm and "GameFontDisable" or over and "GameFontHighlight" or "GameFontNormal")
-  local art = "Interface\\Buttons\\UI-Panel-Button-" .. (calm and "Up" or "Disabled")
-  for _, part in ipairs({ "Left", "Middle", "Right" }) do if type(buyBtn[part]) == "table" then buyBtn[part]:SetTexture(art) end end
+  other.Art(calm and "Up" or "Disabled")
   buyBtn.glow:SetShown(over)
+end
+-- Nothing to buy: the button is on (a click looks again) but grey (1.1.10). The game paints a button that is on red again when it is
+-- pressed, let go or shown, so it is painted after each of those too.
+function other.Idle(on)
+  if on then other.Art("Disabled") elseif buyBtn.idle then other.Art("Up") end
+  buyBtn.idle = on or false
 end
 function other.Hover()                            -- its label: only while a click does something, or is about to
   local tip = buyBtn.over and (buyBtn:IsEnabled() or buyBtn.calm) and (other.paused and "Carry on searching" or "Left: buy. Right: skip.") or nil
@@ -2571,13 +2680,14 @@ UpdateButton = function()
   PaintBrackets()
   local l = Offer()
   local early = sweeping and other.Early()
-  local wait
+  local wait, named, nothing                      -- named: the listing in the button's text; nothing: there is nothing to buy
   if nextBr then
     buyBtn:SetText(string.format("Switching to %s after this purchase", ns.LevelName(nextBr)))
     buyBtn:Disable()
   elseif Locked() then
     buyBtn:SetText("Buying " .. flight[1].name .. "...")
     buyBtn:Disable()
+    named = flight[1].listing
   elseif other.paused then
     buyBtn:SetText(string.format("Paused, %d to go: click to carry on", #jobs + (current and 1 or 0)))
     buyBtn:Enable()
@@ -2585,6 +2695,7 @@ UpdateButton = function()
     buyBtn:SetText(string.format("Searching the list... (%d of %d)", math.max(math.min(scanTotal - #jobs, scanTotal), 1), scanTotal))
     buyBtn:Disable()
   elseif l then
+    named = l
     local gold, owed = other.Gold()
     if gold < l.price then
       if owed > 0 then UpdateLater("owed", other.OWED + 0.02) end
@@ -2599,6 +2710,7 @@ UpdateButton = function()
         local waited = GetTime() - waitFrom
         if waited < LONG_WAIT then UpdateLater("long", LONG_WAIT - waited + 0.02) end
         buyBtn:SetText(waited >= LONG_WAIT and wait or ("Buy " .. l.name .. "  " .. Short(l.price)))
+        if waited >= LONG_WAIT then named = nil end
         buyBtn:Disable()
       else
         buyBtn:SetText("Buy " .. l.name .. "  " .. Short(l.price))
@@ -2617,20 +2729,26 @@ UpdateButton = function()
   else
     buyBtn:SetText("Nothing under your limits: look again")
     buyBtn:Enable()
+    nothing = true
   end
   if not wait then waitFrom = nil end
   if buyBtn:IsEnabled() then
     buyBtn.calm = false
     buyBtn.glow:Hide()
+    other.Idle(nothing)
     if lastTry then lastTry.grey = nil end
   else
     local calm = (wait or Locked()) and not nextBr and not other.paused and (not sweeping or early) and other.Calm(l)
     if calm then
       buyBtn:SetText("Buy " .. l.name .. "  " .. Short(l.price))
+      named = l
       UpdateLater("calm", calm + 0.02)
     end
+    buyBtn.idle = false
     other.Dress(calm and true or false)
   end
+  other.named = named and (named.wide and "wide" or named.id) or nil
+  other.Mark()
   other.Hover()
   local top
   if other.paused then
@@ -2865,6 +2983,12 @@ local function CreatePanel()
   panel.limits:SetPoint("TOPLEFT", 12, -30 - TOP)
   panel.limits:SetWidth(306)
   panel.limits:SetJustifyH("LEFT")
+  panel.why = CreateFrame("Frame", nil, panel)     -- over that line: the mouse on it says how the limits are worked out
+  panel.why:SetAllPoints(panel.limits)
+  panel.why:SetScript("OnEnter", function() other.WhyTip() end)
+  panel.why:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  panel.why:SetMouseMotionEnabled(true)
+  panel.why:SetMouseClickEnabled(false)            -- the panel can still be dragged by it
 
   panel.brackets = {}
   for i, d in ipairs(BRACKETS) do
@@ -2905,24 +3029,30 @@ local function CreatePanel()
     local r = CreateFrame("Button", nil, panel)
     r:SetPoint("TOPLEFT", 10, -73 - TOP - (i - 1) * 14)
     r:SetSize(310, 14)
-    local fs = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    r:SetFontString(fs)                           -- the row's text; placed after, so the button keeps it left
-    fs:ClearAllPoints()
+    r.tint = r:CreateTexture(nil, "BACKGROUND")    -- these two: the row the buy button names (other.Mark)
+    r.tint:SetAllPoints()
+    r.tint:SetColorTexture(1, 0.82, 0, 0.2)
+    r.bar = r:CreateTexture(nil, "ARTWORK")
+    r.bar:SetColorTexture(1, 0.82, 0, 1)
+    r.bar:SetPoint("TOPRIGHT", r, "TOPLEFT", 0, 0)
+    r.bar:SetPoint("BOTTOMRIGHT", r, "BOTTOMLEFT", 0, 0)
+    r.bar:SetWidth(2)
     r.icon = r:CreateTexture(nil, "ARTWORK")       -- the item's icon, left of its name
     r.icon:SetSize(12, 12)
     r.icon:SetPoint("LEFT", 2, 0)
     r.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)    -- trim the icon's built-in border, as bag icons do
-    fs:SetPoint("LEFT", 17, 0)
-    fs:SetWidth(291)
-    fs:SetJustifyH("LEFT")
-    fs:SetWordWrap(false)
+    r.say = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")        -- as wide as its text, so never cut
+    r.say:SetPoint("RIGHT", -2, 0)
+    r.price = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.price:SetPoint("RIGHT", -82, 0)
+    r.name = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")       -- from the icon to the first of those (other.PaintRows)
+    r.name:SetPoint("LEFT", 17, 0)
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
     r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
     r:SetScript("OnClick", ns.Safe(function(self) PickRow(self.what) end, "buy row"))
     r:SetScript("OnEnter", function(self)
-      if not self.what then return end
-      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-      GameTooltip:SetText(self.what == pick and "Back to the cheapest" or "Show in auction house")
-      GameTooltip:Show()
+      if self.what then other.RowTip(self) end
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
     panel.rows[i] = r
@@ -2990,6 +3120,9 @@ local function CreatePanel()
   buyBtn:SetScript("OnEnter", ns.Safe(function() over(true) end, "buy button"))
   buyBtn:SetScript("OnLeave", ns.Safe(function() over(false) end, "buy button"))
   buyBtn:SetScript("OnHide", ns.Safe(function() over(false) end, "buy button"))
+  for _, what in ipairs({ "OnMouseDown", "OnMouseUp", "OnShow" }) do
+    buyBtn:HookScript(what, ns.Safe(function() if buyBtn.idle and buyBtn:IsEnabled() then other.Art("Disabled") end end, "buy button"))
+  end
 
   panel.mats = {}                                 -- the materials and their prices, between the button and the footer
   for i = 1, other.MATS do
