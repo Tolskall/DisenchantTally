@@ -866,7 +866,7 @@ ArmTimeout = function(job)
           end
           wipe(listings)
           for i, l in ipairs(kept) do listings[i] = l end
-          note = "The auction house didn't answer for " .. tostring(job.name) .. ". Look again, or find it in the auction house window."
+          note = "No answer for " .. tostring(job.name) .. ". Look again, or find it in the auction window."
           if not left then pick = nil end         -- a clicked row stays picked while it has others under its limit
         end
       end
@@ -966,7 +966,7 @@ do
     q.off = true
     if q.sentAt and GetTime() - q.sentAt < ask.RELOAD then return end
     if (q.tries or 0) >= ask.TRIES then
-      ask.Close(q, "The auction house doesn't show " .. Name(q) .. " any more, so its question was closed.")
+      ask.Close(q, "Can't find " .. Name(q) .. " any more, so its question was closed.")
       return
     end
     -- not under the mouse (see MouseOnAHList); on its way to Accept it leaves the list. Nor while the panel's own purchase
@@ -986,7 +986,7 @@ do
     if q.accepted then
       if GetTime() - q.accepted >= ask.ANSWER then
         Count("askClosed")
-        ask.Close(q, "The auction house gave no answer for " .. Name(q) .. ", so its question was closed. Check your gold before you buy it again.")
+        ask.Close(q, "No answer for " .. Name(q) .. ", question closed. Check your gold before buying again.")
       end
     elseif ask.mine[q.id] then
       ask.Close(q, "You just bought that " .. (q.key and Name(q) or "auction") .. ", so its question was closed.")
@@ -996,7 +996,7 @@ do
       if q.fresh then
         q.fresh = nil
         if Gone(q) then
-          ask.Close(q, Name(q) .. " is no longer there at that price, so its question was closed.")
+          ask.Close(q, Name(q) .. " is gone at that price, so its question was closed.")
           return
         end
       end
@@ -1108,7 +1108,7 @@ function other.NoAnswer(job)
   if (other.matAt[job.id] or -1) >= (other.visitAt or 0) and other.matIn[job.id] == Where() and select(2, ns.UnitPrice(job.id)) == "auction house" then return end
   other.owed[job.id], other.heldIn = true, scan
   memoAt = nil
-  other.owedNote = "The auction house gave no price for " .. tostring(job.name) .. ". What needs it isn't offered. Look again to ask once more."
+  other.owedNote = "No price for " .. tostring(job.name) .. ", so what needs it isn't offered. Look again to ask once more."
   note = other.owedNote
 end
 -- The search is through and a reagent is still owed: it is asked for once more. Did its price come, the level is searched again, for what was
@@ -1871,7 +1871,7 @@ local function Buy()
   local since = GetTime() - (l.got or 0)
   if since > OLD_SECS then                        -- Found too long ago, it may be gone; this click looks
     other.wanted = l.auctionID
-    note = string.format("%s was found %d min ago and may be gone: looking again. Click when it's ready.",
+    note = string.format("%s was found %d min ago: looking again. Click when it's ready.",
       l.name, math.max(1, math.floor(since / 60 + 0.5)))
     LookAgainAt(l)
     Update()
@@ -1882,7 +1882,7 @@ local function Buy()
   if not other.ask.held[KeyId(l.key)] and not (other.lookedFor == KeyId(l.key) and GetTime() - other.lookedAt < 10
       and (other.theirsAt or 0) >= other.lookedAt) then
     other.wanted = l.auctionID
-    note = "Loading " .. l.name .. " again, a later search replaced it. Click when it's ready."
+    note = "Loading " .. l.name .. " again after another search. Click when it's ready."
     Count("heldLooks")
     LookAgainAt(l)
     Update()
@@ -1932,7 +1932,7 @@ local function Buy()
     if b.done or not InFlight(b) then return end
     Land(b)                                       -- no answer: free it, so another click can try it
     b.try.r = "no answer"
-    note = "No answer from the auction house for " .. b.name .. "; click again to try once more."
+    note = "No answer for " .. b.name .. "; click again to try once more."
     Count("buyTimeouts")
     Kick()
   end))                                           -- (set first: an error in the call can't leave the click stuck)
@@ -1944,7 +1944,7 @@ local function Buy()
     Land(b)
     b.try.r = "ignored"
     Count("ignored", 1, b.scan)
-    note = "The game ignored the click for " .. b.name .. ": looking it up again. Click when it's ready."
+    note = "Click ignored for " .. b.name .. ": looking again. Click when ready."
     if nextBr or not ahOpen then Kick() return end
     other.wanted = b.auctionID
     LookAgainAt(l)
@@ -2165,7 +2165,7 @@ local function OnError(err)
     Count("busy")
     note = "The auction house was busy; click again."
   else
-    note = "The auction house said no to " .. b.name .. " (" .. ErrName(err) .. "). Skip it, or press Look again."
+    note = "Refused: " .. b.name .. " (" .. ErrName(err) .. "). Skip it, or press Look again."
   end
   Kick()
 end
@@ -2246,7 +2246,7 @@ local function OnBlocked(who, fn)
   Land(b)
   b.try.r = "blocked: " .. tostring(fn)
   Count("blocked")
-  note = "The game blocked the buy (" .. tostring(fn) .. "). Please report it."
+  note = "The game blocked the buy. Please report it: " .. tostring(fn)
   Kick()
 end
 
@@ -2875,7 +2875,7 @@ UpdateButton = function()
   elseif sweeping and other.ask.q then
     top = "The search waits for your answer in the auction house window. "
   elseif early then
-    top = string.format(pick and Picked(early) and "The cheapest of the row you clicked. Click it again for the cheapest of all. Still to look up: %d more. "
+    top = string.format(pick and Picked(early) and "The cheapest of your row. Click it again for all rows. %d more to look up. "
       or "The cheapest of all. Still to look up: %d more under the limits. ", #jobs + (current and 1 or 0))
   elseif sweeping then
     top = #listings > 0 and string.format("Searching your list: %d under the limits so far. ", #listings)
@@ -2885,7 +2885,7 @@ UpdateButton = function()
     for _, x in ipairs(listings) do if not x.inflight then left = left + 1 end end
     top = (l and l.margin and l.margin > 0 and string.format("%s under its limit. ", Short(l.margin)) or "")
       .. (left > 1 and string.format("%d more under the limits. ", left - 1) or "")
-      .. (pick and l and "Click its row again for the cheapest of all. " or "")
+      .. (pick and l and "Click it again for all rows. " or "")
   end
   panel.footer:SetText(top .. (visit.n > 0 and string.format("This visit: %d bought for %s.", visit.n, Short(visit.spent)) or "")
     .. (note and ("\n" .. note) or ""))
@@ -3018,17 +3018,21 @@ local function PickRow(what)
   end
   local name = what == "wide" and "Other greens" or NameOf(what)
   local u = not first and Unanswered(what) or nil
+  local short                                     -- the note when the window has something to add to it
   if first then
     pick, note = what, nil
   elseif u then                                   -- the window's search may get the answer the panel's didn't
-    note = "The auction house didn't answer for " .. tostring(u.name) .. ": asking again in its window."
+    note = "No answer for " .. tostring(u.name) .. ": asking again in the auction house window."
+    short = "No answer for " .. tostring(u.name) .. "."
   elseif S().noSearch and not found[what] then    -- nothing was asked, so nothing is known of it
     note = what == "wide" and "No search is on. Click a level to search it."
-      or name .. " opens in the auction house window. If one is under its limit, the button gets it."
+      or name .. " opens in the auction window. The button gets it if it's under its limit."
+    short = "No search is on for " .. name .. "."
   elseif what ~= "wide" then
     local f = found[what]
-    note = name .. " has nothing under its limit" .. (f and f.cheapest and (" (cheapest " .. Short(f.cheapest) .. ")") or "")
+    note = "No " .. name .. " under its limit" .. (f and f.cheapest and (" (cheapest " .. Short(f.cheapest) .. ")") or "")
       .. "; the button stays as it was."
+    short = name .. ": nothing under its limit."
   else
     note = "No other greens under their value right now."
   end
@@ -3038,13 +3042,13 @@ local function PickRow(what)
     -- Showing it searches the item, and a search while a purchase is on its way can make the server fail that
     -- purchase ("Internal auction error"): the window waits until they land.
     held = key
-    note = (note and (note .. " ") or "") .. "(The auction house window shows it once the purchase goes through.)"
+    note = (short and (short .. " It opens") or "The auction house window shows it") .. " once the purchase goes through."
     Count("rowHeld")
   else
     held = nil
     local ok, opened = pcall(ShowInAuctionHouse, key)
     if key and not (ok and opened) then
-      note = (note and (note .. " ") or "") .. "(The auction house window couldn't show it: open its Buy tab.)"
+      note = (short and (short .. " The") or "The auction house") .. " window couldn't show it: open its Buy tab."
     end
   end
   Count("rowClicks")
@@ -3075,11 +3079,13 @@ function ns.LevelBar(btn)                        -- the gold bar under a level b
   btn.bar:SetPoint("BOTTOMRIGHT", -6, -1)
   btn.bar:SetHeight(2)
 end
-local TOP = 83                                   -- the room the bracket buttons and the sum over the list take, with what is above the list anyway
+local TOP = 103                                  -- the room the bracket buttons and the sum over the list take, with what is above the list anyway
 other.MATS = 4                                   -- lines for materials under the buy button: no bracket gives more
 local function CreatePanel()
   panel = CreateFrame("Frame", "DisenchantTallyBuy", UIParent, "BackdropTemplate")
-  local under = (other.MATS + 1) * 14 + 10        -- the room they and their total take, and some more for a long footer
+  -- The room they and their total take, less what the footer doesn't need: four lines of it fit under four reagents and the total.
+  -- So the text over the button (its first line) and the note stay within two lines each.
+  local under = (other.MATS + 1) * 14 - 10
   panel:SetSize(330, 174 + TOP + MAX_ROWS * 14 + under)
   panel:SetFrameStrata("HIGH")
   panel:SetFrameLevel(150)                        -- over the sheets on the auction lists (other.NewSheet)
@@ -3108,23 +3114,23 @@ local function CreatePanel()
   panel.limits:SetWidth(306)
   panel.limits:SetJustifyH("LEFT")
   panel.sum = {}
-  for i, l in ipairs({ { "One item's reagents, at today's prices", -53 }, { "Auction house cut, 5%", -65 }, { "Your profit, 10% of the rest", -77 },
-      { "That leaves", -89 }, { "At 3-day prices, after the cut", -101 }, { "Most to pay", -113 } }) do
+  for i, l in ipairs({ { "One item's reagents, at today's prices", -53 }, { "Auction house cut, 5%", -67 }, { "Your profit, 10% of the rest", -81 },
+      { "That leaves", -98 }, { "At 3-day prices, after the cut", -112 }, { "Most to pay", -129 } }) do
     local font = i == 6 and "GameFontNormal" or "GameFontHighlightSmall"
     panel.sum[i] = { label = Text(font, "TOPLEFT", 12, l[2]), amount = Text(font, "TOPRIGHT", -12, l[2]) }
     panel.sum[i].label:SetText(l[1])
   end
   panel.decides = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   panel.decides:SetPoint("LEFT", panel.sum[6].label, "RIGHT", 5, 0)
-  panel.weapons = Text("GameFontDisableSmall", "TOPLEFT", 12, -127)
-  panel.marked = Text("GameFontDisableSmall", "TOPRIGHT", -12, -127)
+  panel.weapons = Text("GameFontDisableSmall", "TOPLEFT", 12, -144)
+  panel.marked = Text("GameFontDisableSmall", "TOPRIGHT", -12, -144)
   -- The columns' names, their edges as the rows' own (name, price, say).
-  panel.heads = { Text("GameFontDisableSmall", "TOPLEFT", 27, -140), Text("GameFontDisableSmall", "TOPRIGHT", -92, -140),
-    Text("GameFontDisableSmall", "TOPRIGHT", -12, -140) }
+  panel.heads = { Text("GameFontDisableSmall", "TOPLEFT", 27, -160), Text("GameFontDisableSmall", "TOPRIGHT", -92, -160),
+    Text("GameFontDisableSmall", "TOPRIGHT", -12, -160) }
   for i, name in ipairs({ "Item", "Price", "Over or under" }) do panel.heads[i]:SetText(name) end
   panel.why = CreateFrame("Frame", nil, panel)     -- over the sum: the mouse on it says what it is for
   panel.why:SetPoint("TOPLEFT", 12, -52)
-  panel.why:SetSize(306, 86)
+  panel.why:SetSize(306, 106)
   panel.why:SetScript("OnEnter", function() other.WhyTip() end)
   panel.why:SetScript("OnLeave", function() GameTooltip:Hide() end)
   panel.why:SetMouseMotionEnabled(true)

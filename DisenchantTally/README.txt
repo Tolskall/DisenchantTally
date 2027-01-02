@@ -1,4 +1,4 @@
-Disenchant Dealer 1.1.12, for WoW Forever (1.60.1)
+Disenchant Dealer 1.1.13, for WoW Forever (1.60.1)
 (Called Disenchant Tally up to 1.1.6. The folder, your saved data and your keys keep the old name, and the old command /dtally still works.)
 by Tolskall
 

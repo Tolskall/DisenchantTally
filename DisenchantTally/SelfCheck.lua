@@ -12,6 +12,7 @@ local CHECK_DELAY = 8     -- seconds after login, so Auctionator and TSM have th
 
 -- What each version added, newest first. Only versions you can notice in game are listed.
 local NOTES = {
+  { "1.1.13", "The sum over the buy list has more room, taken from the empty strip at the bottom, and the longest messages down there are shorter." },
   { "1.1.12", "The buy list shows the whole sum behind the most to pay. Under the buy button: how much of each reagent one green armor gives on average, times its price today, and what that adds. Over the list: their total, less the auction house's 5% cut, less 10% for your profit, beside the same at 3-day prices after the cut. The lower of the two is the most to pay. Hover over a reagent for its 3-day average and where its amount comes from." },
   { "1.1.11", "New limits on the buy list. The most to pay is now the lower of two sums, both after the 5% cut: what the reagents are worth at today's prices, less 10%, and what they are worth at their 3-day average prices. Before, each reagent counted at the lower of the two, less 10%. The columns of the list have names. What a level made in the last 7 days moved to the statistics window, under By level." },
   { "1.1.10", "The buy list is easier to read: prices line up in columns with how far each is under or over its limit, a gold bar marks the row on the buy button, and rows over their limit are grey. Hover over a row for all of it, or over the limits line for how the limits are worked out. With nothing to buy the button is grey; a click still looks again." },
