@@ -242,8 +242,13 @@ local function FillLevels()
   for i = #list + 1, #win.levelRows do win.levelRows[i]:Hide() end
   win.levelNote:SetText(#list == 0 and "Nothing logged yet."
     or "Green armor, at today's prices after the 5% cut. Grey: under 10 disenchants, so mostly luck. Point at a row for weapons, blues and names.")
-  win.levelNote:SetPoint("TOPLEFT", 4, -28 - #list * LEVEL_H)
-  win.groupChild:SetHeight(70 + #list * LEVEL_H)
+  -- What the last 7 days' disenchants made, a line for each level (1.1.11; before, a line on the buy panel).
+  local lines = ns.WeekTexts and ns.WeekTexts() or {}
+  win.levelWeek:SetText(table.concat(lines, "\n"))
+  win.levelWeek:SetPoint("TOPLEFT", 4, -28 - #list * LEVEL_H)
+  local room = #lines > 0 and win.levelWeek:GetStringHeight() + 10 or 0
+  win.levelNote:SetPoint("TOPLEFT", 4, -28 - #list * LEVEL_H - room)
+  win.groupChild:SetHeight(70 + #list * LEVEL_H + room)
 end
 
 ----------------------------------------------------------------------------------------------
@@ -622,6 +627,10 @@ local function Create()
   Head("TOPLEFT", 78, "Average from one disenchant")
   Head("TOPRIGHT", -84, "No Salvager")
   Head("TOPRIGHT", -4, "Salvager")
+  win.levelWeek = win.groupChild:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  win.levelWeek:SetWidth(452)
+  win.levelWeek:SetJustifyH("LEFT")
+  win.levelWeek:SetSpacing(3)
   win.levelNote = win.groupChild:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   win.levelNote:SetWidth(452)
   win.levelNote:SetJustifyH("LEFT")

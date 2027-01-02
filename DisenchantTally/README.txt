@@ -1,4 +1,4 @@
-Disenchant Dealer 1.1.10, for WoW Forever (1.60.1)
+Disenchant Dealer 1.1.12, for WoW Forever (1.60.1)
 (Called Disenchant Tally up to 1.1.6. The folder, your saved data and your keys keep the old name, and the old command /dtally still works.)
 by Tolskall
 
@@ -46,16 +46,19 @@ THE BUY PANEL
   panel says to click again. If the game ignores a click, the panel notices at once and looks the item up again.
   If a listing was found over a minute ago, the first click looks it up again and the next one buys it.
   The list: each item's cheapest price, and how far that is under or over its limit. The row with the gold bar is the one on
-  the big button; grey rows are over their limit. The mouse on a row shows its whole line, and on the line above
-  the list how the limits are worked out. With nothing to buy the big button is grey, and a click on it looks again.
+  the big button; grey rows are over their limit. The mouse on a row shows its whole line. With nothing to buy the big button is grey, and a click on it looks again.
+  Over the list: how the most to pay for green armor comes about, a line for each step; the weapons' limit is in grey under it. "Marked item" beside that is the limit of the item on the big button, when it is neither of the two.
   Level brackets: five buttons (26-30 to 46-50) pick what to buy, on the panel and on the board's Buy panel tab. Each has
   its own list, limits and "any green" box.
   "No search", beside the levels: the panel stays open and searches nothing until you click a level. The auction house
   opens on the button you left it on. Items of that level's list that you look up in the auction house window
   yourself still show up on the panel when they are under your limits; an offer over a minute old is looked up once
   more when you click it.
-  Under the big button: each dust, essence and shard the chosen level's items can disenchant into, with its price now, and
-  in grey the lower price the limits count it at, if there is one. One without a price says "no price yet".
+  Under the big button: each dust, essence and shard the chosen level's items can disenchant into: how much of
+  it one green armor gives on average, times its price now, and what that adds. Their total is the first line over the list. The mouse
+  on one says its 3-day average and where the amount comes from: your own log once it has 100 of that kind, else
+  Disenchantry's samples if you have 100 of those, else the standard odds; always with a Salvager down. "Not in this sum": armor doesn't
+  give it, or your log has none from armor yet. One without a price says "no price yet".
   Each search looks these prices up at the auction house first. If none is for sale, Auctionator's price is used,
   then TSM's; the mouse on it says which. If one gets no answer, what needs it isn't offered. Click one to open it in the auction house's own window, ready to buy.
   "Pause search while I shop" (the board's Buy panel tab, off at the start): the search stops as soon as you search or open
@@ -71,8 +74,8 @@ THE BUY PANEL
   stays off.
   If an addon called DisenchantLog is on too, this panel stays closed and leaves the auction house to that one.
   LIMITS COUNT ON AN ARCANE SALVAGER. Without one you get less from each item, so set lower limits or you can lose money.
-  Limits are 90% of what an item disenchants for with a Salvager down, every material at the lower of its price now and its 3-day average, and
-  never more than your own maximum. They are estimates, not a promise of profit.
+  The most it pays is the lower of two sums for what an item gives with a Salvager down: its reagents at today's prices, less the 5%
+  cut and then 10% for your profit; and its reagents at their 3-day average prices, less the cut only. It is never more than your own maximum. They are estimates, not a promise of profit.
   With no price addon, or no prices yet, 41-45 falls back to 45s for armor and 1g 20s for weapons; the other brackets
   offer nothing until there are prices.
   If another addon, or you in the auction house window, searches at the same moment, the panel lets that search finish
@@ -84,7 +87,8 @@ THE BUY PANEL
   The search goes on while your mouse is on the auction list; click the list to use it during a search.
 
 RECORDS
-  Statistics: this session, today, all time and by level, with what you paid and the profit.
+  Statistics: this session, today, all time and by level, with what you paid and the profit. By level also shows what the
+  last 7 days' disenchants made, for each level from 26-30 to 46-50.
   Mailbox record (/ddealer mail): auction purchases and sales, read from the receipts when you take the mail;
   the last 10,000 (50,000 up to 1.1.1; older ones are dropped).
   What you sell a day: from your sold mails over 7 days, how many disenchants' worth you sell. A material carrying a

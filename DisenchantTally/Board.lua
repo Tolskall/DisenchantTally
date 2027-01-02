@@ -373,8 +373,8 @@ local function BuyPage(p)
     .. "It makes the search about 30 seconds longer.",
     function() return BB().wide end, "buy wide").label, "Also any green %s")
   Named(p:Section("Price limits"), "Price limits, %s")
-  p:Paragraph("It pays up to 90% of what an item disenchants for with an Arcane Salvager down. Every material counts at the lower of its price "
-    .. "now and its average over the last three days, so a one-day spike doesn't raise what you pay.")
+  p:Paragraph("The most it pays is the lower of two sums for what an item gives with an Arcane Salvager down: its reagents at today's "
+    .. "prices, less the 5% cut and then 10% for your profit; and its reagents at their 3-day average prices, less the cut only.")
   board.limitsNow = p.f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   board.limitsNow:SetPoint("TOPLEFT", 4, p.y)
   board.limitsNow:SetWidth(PAGE_W - 4)
@@ -564,12 +564,7 @@ Refresh = function()
   show(board.armor, ns.ShortMoney(set.limit or ns.BUY_DEFAULTS.armor))
   show(board.weapon, ns.ShortMoney(set.weaponLimit or ns.BUY_DEFAULTS.weapon))
   if board.limitsNow then
-    local armor, weapon = ns.TypicalLimit and ns.TypicalLimit(4), ns.TypicalLimit and ns.TypicalLimit(2)
-    local safe, now
-    if ns.SafePrice then safe, now = ns.SafePrice(def.essence) end
-    board.limitsNow:SetText(armor and safe and string.format("Right now: about |cffffffff%s|r for armor, |cffffffff%s|r for weapons, "
-      .. "with %s counted at |cffffffff%s|r (%s now).", ns.ShortMoney(armor), ns.ShortMoney(weapon), def.essName,
-      ns.ShortMoney(safe), ns.ShortMoney(now)) or ns.OwedName and ns.OwedName() and "No price for " .. ns.OwedName() .. ": what needs it isn't offered."
+    board.limitsNow:SetText(ns.LimitsNow and ns.LimitsNow() or ns.OwedName and ns.OwedName() and "No price for " .. ns.OwedName() .. ": what needs it isn't offered."
       or "No material prices yet.")
   end
   if board.market and ns.MarketText then board.market:SetText(ns.MarketText()) end

@@ -7,9 +7,9 @@
 -- The search starts with the level's reagents (1.1.3): their cheapest price now is what the limits count on. One that gets no
 -- answer has Auctionator's price, then TSM's. A click on one under the button opens it in the auction house's window.
 --
--- Limits: 90% of what the item disenchants for (with the Salvager), with every material counted at the
--- lower of its price now and its average over the last three days, so one day's spike in Lesser Nether
--- doesn't raise what you pay. Never more than 70s for armor or 2g for weapons (/ddealer buy limit).
+-- Limits (1.1.11): the lower of two sums for what the item disenchants into (with the Salvager), both after the 5% cut: 90% of
+-- its worth at today's prices, and all of its worth at the reagents' 3-day average prices. So a one-day spike doesn't raise
+-- what you pay past what is usual, and a dip lowers it at once. Never more than 70s for armor or 2g for weapons (/ddealer buy limit).
 --
 -- The list is searched once (about 15 seconds), then the search stops: nothing more goes to the auction
 -- house until you press the panel's button, so it never gets in the way of your selling. The
@@ -44,9 +44,8 @@ local GetItemInfo, GetItemInfoInstant = C_Item.GetItemInfo, C_Item.GetItemInfoIn
 local ARMOR_CEILING = 7000                      -- 70s: the most for armor, whatever prices do
 local WEAPON_CEILING = 20000                    -- 2g: the most for a weapon
 local ARMOR_LIMIT, WEAPON_LIMIT = 4500, 12000   -- 45s and 1g 20s, only at 41-45 while there are no prices
-local ESSENCE = 11174                           -- Lesser Nether Essence
-local VALUE_SHARE = 0.9                         -- never pay more than 90% of the disenchant value
-local PRICE_DAYS = 3                            -- days in the average that a price is held to
+local VALUE_SHARE = 0.9                         -- never pay more than 90% of the disenchant value at today's prices
+local PRICE_DAYS = 3                            -- days in the average: never pay more than the value at those prices
 local MAX_ROWS = 14
 local QUERY_TIMEOUT = 5                         -- seconds to wait for the auction house to answer
 local ITEM_TIMEOUT = 2                          -- the same for an item's auctions the first time: then it is asked once more
@@ -64,7 +63,7 @@ local MAX_BUYS = 1000                           -- purchases kept in DisenchantT
 local REDRAW_SECS = 0.15                        -- the list redraws at most this often (the button at once)
 local LIMIT_LOGS = 100                          -- logs in a group before they replace the standard odds in a limit
                                                 -- (10 are off by a third by luck alone, 100 by a tenth)
-local WEEK = 7 * 86400                          -- the profit line's days
+local WEEK = 7 * 86400                          -- the days in the statistics window's lines for each level
 -- The wider scan: any green armor or weapon of the bracket's item levels, not only the buy list.
 local WIDE_PAGES = 8                            -- result pages to read at most
 local WIDE_SEARCHES = 30                        -- items to look at auction by auction, best margins first
@@ -85,21 +84,21 @@ local DEFAULTS = {
 -- since = the version of the lists (BRACKETS.v) an item came in with; 2 = six more crafted greens.
 local HOME = 41                                 -- the bracket whose settings are DisenchantTallyDB.buy itself
 local BRACKETS = {
-  { lo = 26, hi = 30, reqMin = 21, reqMax = 25, essence = 11082, essName = "Greater Astral", list = {
+  { lo = 26, hi = 30, reqMin = 21, reqMax = 25, list = {
     { 7048, "Azure Silk Hood" }, { 4251, "Hillman's Shoulders" }, { 4247, "Hillman's Leather Gloves" },
     { 4318, "Gloves of Meditation" }, { 7046, "Azure Silk Pants" }, { 3482, "Silvered Bronze Boots" },
     { 6393, "Silver-thread Gloves" }, { 6611, "Sage's Sash" },
     { 5766, "Lesser Wizard's Robe", since = 2 }, { 3483, "Silvered Bronze Gauntlets", since = 2 },
     { 4324, "Azure Silk Vest", since = 2 }, { 3485, "Green Iron Gauntlets", since = 2 } } },
-  { lo = 31, hi = 35, reqMin = 26, reqMax = 30, essence = 11134, essName = "Lesser Mystic", list = {
+  { lo = 31, hi = 35, reqMin = 26, reqMax = 30, list = {
     { 3835, "Green Iron Bracers" }, { 9823, "Durable Gloves" }, { 9832, "Scaled Leather Gloves" },
     { 7050, "Silk Headband", since = 2 } } },
-  { lo = 36, hi = 40, reqMin = 31, reqMax = 40, essence = 11135, essName = "Greater Mystic", list = {
+  { lo = 36, hi = 40, reqMin = 31, reqMax = 40, list = {
     { 6040, "Golden Scale Bracers" }, { 6418, "Aurora Sash" }, { 9848, "Conjurer's Gloves" },
     { 7433, "Twilight Gloves" }, { 7438, "Twilight Belt" },
     { 5966, "Guardian Gloves", since = 2 } } },
-  { lo = 41, hi = 45, reqMin = 30, reqMax = 45, essence = ESSENCE, essName = "Lesser Nether", list = DEFAULTS },
-  { lo = 46, hi = 50, reqMin = 41, reqMax = 45, essence = 11175, essName = "Greater Nether", list = {
+  { lo = 41, hi = 45, reqMin = 30, reqMax = 45, list = DEFAULTS },
+  { lo = 46, hi = 50, reqMin = 41, reqMax = 45, list = {
     { 8197, "Nightscape Boots" }, { 8193, "Nightscape Pants" }, { 10503, "Rose Colored Goggles" } } },
   v = 2,
 }
@@ -337,7 +336,7 @@ end
 ----------------------------------------------------------------------------------------------
 -- Price limits
 ----------------------------------------------------------------------------------------------
--- A price you can count on: the lower of the price now and the average over the last three days.
+-- A reagent's two prices: now, and the average over the last three days. nil without a price.
 -- The lowest price seen each day is kept (DisenchantTallyDB.priceDays); until there are three days, a
 -- missing day counts at TSM's market value (its 14-day average) if TSM has one, else at today's price.
 local function Today() return math.floor(time() / 86400) end
@@ -353,7 +352,7 @@ local function TSMMarket(id)
   marketCache[id] = { v = v, at = GetTime() }
   return v
 end
-local function SafePrice(id)
+local function TwoPrices(id)
   local now = ns.UnitPrice(id)
   if not now then return nil end
   local db = ns.DB()
@@ -367,22 +366,25 @@ local function SafePrice(id)
   for d in pairs(rec) do if d < today - 30 then rec[d] = nil end end
   local fill, sum = TSMMarket(id) or now, 0
   for d = today - PRICE_DAYS + 1, today do sum = sum + (rec[d] or fill) end
-  local avg = math.floor(sum / PRICE_DAYS)
-  return math.min(now, avg), now, avg
+  return now, math.floor(sum / PRICE_DAYS)
 end
 
--- What average materials are worth after the AH cut at those prices; nil if any has no price.
-local function SafeValue(mats)
-  local total = 0
+-- The most to pay for average materials, after the AH cut: { now = 90% of their worth at today's prices, avg = their worth at the
+-- 3-day averages, most = the lower of the two, and for other.Steps what they come from }; nil if any has no price. The one rule: every limit comes from here.
+local function MostFor(mats)
+  local now, avg, prices = 0, 0, {}
   for id, amount in pairs(mats or {}) do
-    local p = SafePrice(id)
+    local p, mean = TwoPrices(id)
     if not p then return nil end
-    total = total + p * amount
+    now, avg, prices[id] = now + p * amount, avg + mean * amount, p
   end
-  return total > 0 and total * ns.AH_CUT or nil
+  if now <= 0 then return nil end
+  local v = { now = math.floor(now * ns.AH_CUT * VALUE_SHARE), avg = math.floor(avg * ns.AH_CUT), worth = now, mats = mats, prices = prices }
+  v.most = math.min(v.now, v.avg)
+  return v
 end
 
--- What one disenchant of this item is worth, with the Salvager; nil if unknown. Every item of the same
+-- The most to pay for one disenchant of this item, with the Salvager (MostFor's table); nil if unknown. Every item of the same
 -- group (item level range, quality, armor or weapon) shares one set of odds, so this is the group's value:
 -- an item's own results are luck on top of that. Up to 0.16.0 an item's own results moved its limit, and
 -- 52 unlucky headbands had them looking 22% worse; tested on 882 disenchants, they weren't.
@@ -401,9 +403,10 @@ local function GroupValue(ilvl, q, class, plainToo)
   local key = ilvl * 64 + q * 8 + class + (plainToo and 0.5 or 0)
   local v = groupMemo[key]
   if v == nil then
-    local group = ns.Expected(ilvl, q, class, true, LIMIT_LOGS)
-    if not group and plainToo then group = ns.Expected(ilvl, q, class, false, LIMIT_LOGS) end
-    v = group and (other.Owes(group) and "owed" or SafeValue(group)) or false
+    local group, n, src = ns.Expected(ilvl, q, class, true, LIMIT_LOGS)
+    if not group and plainToo then group, n, src = ns.Expected(ilvl, q, class, false, LIMIT_LOGS) end
+    v = group and (other.Owes(group) and "owed" or MostFor(group)) or false
+    if type(v) == "table" then v.n, v.src = n, src end
     groupMemo[key] = v
   end
   if v == "owed" then return nil, true end
@@ -425,8 +428,8 @@ local function Ceiling(weapon)
   return s.limit or ARMOR_CEILING
 end
 
--- The most you'll pay for one, and why: "value" (90% of what it disenchants for), "most" (the armor or
--- weapon ceiling), "yours" (your own limit for this item) or "no prices".
+-- The most you'll pay for one, and why: "value" (what it disenchants for: MostFor), "most" (the armor or
+-- weapon ceiling), "yours" (your own limit for this item) or "no prices". Third: MostFor's table, if there is one.
 local function Limit(id)
   local item = Br().items[id]
   if not item then return nil end
@@ -441,26 +444,29 @@ local function Limit(id)
   end
   if owed then return 0, "no prices" end          -- a reagent's price is missing: buy nothing that needs it
   local lim, why
-  if v then lim, why = math.floor(v * VALUE_SHARE), "value"
+  if v then lim, why = v.most, "value"
   elseif Def().lo ~= HOME then return 0, "no prices"  -- 45s is far over what a 26-30 green is worth: buy nothing
   else lim, why = weapon and WEAPON_LIMIT or ARMOR_LIMIT, "no prices" end
   local top = item.limit or Ceiling(weapon)
   if lim > top then lim, why = top, item.limit and "yours" or "most" end
-  return lim, why
+  return lim, why, v
 end
 
--- The limit for an item found by the wider scan: 90% of what it disenchants for, never above the armor
+-- The limit for an item found by the wider scan: by what it disenchants for, never above the armor
 -- or weapon ceiling. nil when its value can't be worked out (then it isn't bought).
 local function WideLimit(id, ilvl, class)
   local v = DEValue(id, ilvl, 2, class)
   if not v then return nil end
-  return math.min(Ceiling(class == 2), math.floor(v * VALUE_SHARE))
+  return math.min(Ceiling(class == 2), v.most)
 end
 
--- Today's limits for a typical green of the group, for the panel's top line.
+-- Today's limit for a typical green of the level, for the sum over the list: the limit, why and MostFor's table, as in Limit.
+-- nil, true while a reagent's price is owed.
 local function TypicalLimit(class)
-  local v = GroupValue(Def().lo + 2, 2, class, false)
-  return v and math.min(Ceiling(class == 2), math.floor(v * VALUE_SHARE))
+  local v, owed = GroupValue(Def().lo + 2, 2, class, false)
+  if not v then return nil, owed end
+  local top = Ceiling(class == 2)
+  return math.min(top, v.most), v.most > top and "most" or "value", v
 end
 
 local function LimitOf(l)
@@ -1123,7 +1129,7 @@ function other.AskOwed()
     end
   end
 end
-function other.OwedName()                         -- the chosen level's first reagent without an answer, for the limits lines
+function other.OwedName()                         -- the chosen level's first reagent without an answer, for the line over the list
   for _, id in ipairs(next(other.owed) and other.Materials() or {}) do if other.owed[id] then return ns.ItemName(id) end end
 end
 function other.OnMat(id)                          -- a reagent's auctions came: the panel's own search, or the window shows them
@@ -2348,14 +2354,15 @@ local function SetRowIcon(row, what, dim)
   if row.iconDim ~= dim then row.iconDim = dim; row.icon:SetDesaturated(dim); row.icon:SetAlpha(dim and 0.6 or 1) end
 end
 
--- The profit line: what this bracket's disenchants of the last 7 days made, at the materials' prices now, for
--- those whose cost is known. The log is gone through only when it changes, the bracket does, or its oldest one
+-- For the statistics window (1.1.11; before, a line on the panel): what a bracket's disenchants of the last 7 days made, at the materials' prices now, for
+-- those whose cost is known. Kept for each bracket; the log is gone through only when it changes, or its oldest one
 -- turns 7 days old; the prices are today's each time.
-local week
-local function Week()
-  local def, gen, now = Def(), ns.AggGen and ns.AggGen(), time()
-  if week and week.lo == def.lo and week.gen == gen and now <= week.good then return week end
+local weeks = {}                                  -- [lowest level of the bracket]
+local function Week(def)
+  local week, gen, now = weeks[def.lo], ns.AggGen and ns.AggGen(), time()
+  if week and week.gen == gen and now <= week.good then return week end
   week = { lo = def.lo, gen = gen, good = math.huge, logged = 0, n = 0, paid = 0, mats = {} }
+  weeks[def.lo] = week
   local entries = ns.DB().entries or {}
   for i = #entries, 1, -1 do
     local e = entries[i]
@@ -2375,8 +2382,9 @@ local function Week()
   end
   return week
 end
-local function ProfitText()
-  local w, label = Week(), Def().label
+local function ProfitText(def)
+  def = def or Def()
+  local w, label = Week(def), def.label
   if w.logged == 0 then
     for key in pairs(ns.Agg()) do
       if key:match("^(%d+):") == tostring(w.lo) then return label .. ": no disenchants in the last 7 days." end
@@ -2393,10 +2401,53 @@ local function ProfitText()
     Short(math.abs(each)), w.n < LIMIT_LOGS and "; too few to judge." or ".")
 end
 
--- The limits in one line with the reasoning, for the chat. For the panel: the short line, and the reasoning for the mouse (1.1.10).
--- A missing price is told in the line itself, in both.
-function other.Limits()
-  local armor, weapon = TypicalLimit(4), TypicalLimit(2)
+-- One line for each bracket with disenchants in the last 7 days.
+function ns.WeekTexts()
+  local list = {}
+  for _, def in ipairs(BRACKETS) do if Week(def).logged > 0 then list[#list + 1] = ProfitText(def) end end
+  return list
+end
+
+-- Money to the copper, also over 1g (Short leaves the copper out there, and the lines wouldn't add up).
+function other.Exact(c)
+  c = math.floor(c + 0.5)
+  if c < 10000 then return Short(c) end
+  return string.format("%dg %ds %dc", math.floor(c / 10000), math.floor(c / 100) % 100, c % 100)
+end
+-- The steps from the reagents to the limit, in whole copper (1.1.12): total - cut - profit = v.now exactly, and adds (by reagent) make total
+-- exactly: what rounding leaves over, a copper or two, goes to the one that adds the most.
+function other.Steps(v)
+  if v.steps then return v.steps end              -- (v lives for one frame)
+  local total, adds, sum, top = math.floor(v.worth + 0.5), {}, 0, nil
+  for id, amount in pairs(v.mats) do
+    adds[id] = math.floor(amount * v.prices[id] + 0.5)
+    sum = sum + adds[id]
+    if not top or adds[id] > adds[top] or adds[id] == adds[top] and id < top then top = id end
+  end
+  adds[top] = adds[top] + total - sum
+  local cut = total - math.floor(v.worth * ns.AH_CUT + 0.5)
+  v.steps = { total = total, cut = cut, profit = total - cut - v.now, adds = adds }
+  return v.steps
+end
+-- Where the amounts come from, for the mouse.
+function other.Source(v)
+  if v.src == "logs" then return "your own " .. v.n .. " disenchants" end
+  return v.src == "disenchantry" and "Disenchantry's " .. v.n .. " samples" or "the standard odds"
+end
+
+-- What decides a limit, in words.
+function other.Decides(why, kind) return why == "most" and "your maximum for " .. kind or "the lower of the two" end
+-- The weapons' own limit at this level: the amount, or why there is none; second: what decides it.
+function other.Weapons()
+  local lim, why = TypicalLimit(2)
+  if lim then return Short(lim), why end
+  if why or Def().lo ~= HOME then return "no limit yet" end
+  return Short(math.min(WEAPON_LIMIT, Ceiling(true)))
+end
+-- The limits in one line with the sums, for the chat. For the panel (1.1.11): the armor's sum { lim, why, v }, and the rest for the mouse.
+-- A missing price: only the line, in both. brief: without the texts (a redraw needs them only while the mouse is on the sum).
+function other.Limits(brief)
+  local armor, why, v = TypicalLimit(4)
   local owed = other.OwedName()
   if owed then return "No price for " .. owed .. ": the auction house didn't answer. What needs it isn't offered." end
   if not armor and Def().lo ~= HOME then
@@ -2404,16 +2455,29 @@ function other.Limits()
   end
   if not armor then
     return string.format("No material prices yet: up to %s for armor, %s for weapons until there are.",
-      Short(ARMOR_LIMIT), Short(WEAPON_LIMIT))
+      Short(math.min(ARMOR_LIMIT, Ceiling(false))), (other.Weapons()))
   end
+  if brief then return nil, { lim = armor, why = why, v = v } end
   local set, def = Br()
-  local safe, now = SafePrice(def.essence)
-  local essence = safe and (safe < now and string.format(", %s counted at %s (it's %s now)", def.essName, Short(safe), Short(now))
-    or string.format(", %s at %s", def.essName, Short(safe))) or ""
-  local why = "Up to 90% of the disenchant value" .. essence
   local also = set.wide and string.format(" Also any green %s.", def.label) or ""
-  return string.format("%s: about %s for armor, %s for weapons.%s", why, Short(armor), Short(weapon), also),
-    string.format("Pays up to %s for armor, %s for weapons.", Short(armor), Short(weapon)), why .. "." .. also
+  local function sums(t)
+    local s, E = other.Steps(t), other.Exact
+    return string.format("%s at today's prices - %s cut - %s profit = %s; %s at 3-day prices after the cut", E(s.total), E(s.cut), E(s.profit), E(t.now), E(t.avg))
+  end
+  local wlim, wwhy, wv = TypicalLimit(2)
+  local weapons = wlim and string.format("Weapons: %s, %s (reagents: %s).", Short(wlim), other.Decides(wwhy, "weapons"), sums(wv))
+    or "Weapons: " .. other.Weapons() .. "."
+  return string.format("Most to pay for armor: %s, %s (reagents: %s). %s%s", Short(armor), other.Decides(why, "armor"), sums(v), weapons, also),
+    { lim = armor, why = why, v = v },
+    "For green armor with an Arcane Salvager down. How much of each reagent one item gives: from " .. other.Source(v) .. ". " .. weapons .. also
+end
+-- The same for the board's Buy panel tab; nil without prices.
+function ns.LimitsNow()
+  local lim, why, v = TypicalLimit(4)
+  if not lim then return nil end
+  local weapon, wwhy = other.Weapons()
+  return string.format("Right now: |cffffffff%s|r for armor%s, |cffffffff%s|r for weapons%s. Armor's reagents: %s at today's prices, after the cut and your 10%%; %s at 3-day prices, after the cut.",
+    Short(lim), why == "most" and " (your maximum)" or "", weapon, wwhy == "most" and " (your maximum)" or "", Short(v.now), Short(v.avg))
 end
 local function LimitsText() return (other.Limits()) end
 
@@ -2443,9 +2507,18 @@ function other.Materials()
   return list
 end
 
--- Their prices, under the buy button (1.0.6): the price now, and what the limits count it at when that is lower.
-function other.PaintMats()
-  local list = other.Materials()
+-- What each adds to the sum for green armor, under the buy button (1.1.12; before, only its price): amount x price now = what it adds, and
+-- their total, the sum's first line. Without a sum: the price. v: MostFor's table of that sum.
+function other.PaintMats(v)
+  local list, seen, s = other.Materials(), {}, v and other.Steps(v)
+  if v then                                       -- a reagent from your own log that the odds don't know belongs to the sum too: before one that doesn't
+    local first, odd, rest = {}, {}, {}
+    for _, id in ipairs(list) do seen[id] = true; table.insert(v.mats[id] and first or rest, id) end
+    for id in pairs(v.mats) do if not seen[id] then odd[#odd + 1] = id end end
+    table.sort(odd, function(a, b) if s.adds[a] ~= s.adds[b] then return s.adds[a] > s.adds[b] end return a < b end)
+    for _, more in ipairs({ odd, rest }) do for _, id in ipairs(more) do first[#first + 1] = id end end
+    list = first
+  end
   panel.mat = {}
   for i, row in ipairs(panel.mats) do
     local id = list[i]
@@ -2454,27 +2527,71 @@ function other.PaintMats()
       panel.mat[id] = true
       SetRowIcon(row, id, false)
       row.name:SetText((ItemHex(id) or "|cffc0c0c0") .. ns.ItemName(id) .. "|r")
-      local safe, now = SafePrice(id)
-      local text = safe and Short(now) or "|cff909090no price yet|r"
-      if safe and Short(safe) ~= text then text = text .. " |cff909090(counted at " .. Short(safe) .. ")|r" end
-      row.price:SetText(text)
+      local amount = v and v.mats[id]
+      local now = amount and v.prices[id] or TwoPrices(id)
+      row.amount, row.from = amount, amount and other.Source(v)
+      if amount then                              -- three decimals under 1: with two, 0.05 x 1g 12s is far from what it adds
+        row.price:SetText(string.format(amount < 1 and "|cffc0c0c0%.3f x %s =|r %s" or "|cffc0c0c0%.2f x %s =|r %s", amount, other.Exact(v.prices[id]), other.Exact(s.adds[id])))
+      else
+        row.price:SetText(now and Short(now) .. (v and " |cff909090(not in this sum)|r" or "") or "|cff909090no price yet|r")
+      end
     end
     row:SetShown(id ~= nil)
   end
+  local total, under = panel.total, panel.mats[math.max(math.min(#list, other.MATS), 1)]
+  for _, t in ipairs({ total.label, total.amount }) do t:SetShown(v ~= nil) end
+  if v then
+    total.label:SetPoint("TOPLEFT", under, "BOTTOMLEFT", 15, -2)
+    total.amount:SetPoint("TOPRIGHT", under, "BOTTOMRIGHT", 0, -2)
+    total.amount:SetText(other.Exact(s.total))
+    local n, rest = 0, 0                          -- more than there are rows for: told here, so the rows still add up
+    for i = other.MATS + 1, #list do local adds = s.adds[list[i]]; if adds then n, rest = n + 1, rest + adds end end
+    total.label:SetText("One item's reagents" .. (n > 0 and string.format(" (with %d more: %s)", n, other.Exact(rest)) or ""))
+  end
 end
 
--- The list and the limits line. This is the costly part (every item's limit is worked out from material
+-- How the most to pay comes about, step by step (1.1.12), over the list. Without a price: the line that says so, in its place.
+function other.PaintSum()
+  local over = GameTooltip:IsOwned(panel.why)
+  local long, sum, tip = other.Limits(not over)
+  panel.limits:SetText(sum and "" or long)
+  panel.reason = tip
+  if over and panel.why.tip ~= tip then other.WhyTip() end
+  for _, line in ipairs(panel.sum) do line.label:SetShown(sum ~= nil); line.amount:SetShown(sum ~= nil) end
+  panel.decides:SetShown(sum ~= nil)
+  panel.armorLimit = sum and sum.lim
+  if sum then
+    local s, E = other.Steps(sum.v), other.Exact
+    for i, text in ipairs({ E(s.total), "-" .. E(s.cut), "-" .. E(s.profit), E(sum.v.now), E(sum.v.avg), E(sum.lim) }) do panel.sum[i].amount:SetText(text) end
+    panel.decides:SetText("(" .. other.Decides(sum.why, "armor") .. ")")
+  end
+  other.PaintOthers()
+  return sum and sum.v
+end
+-- The small line under it: the weapons' limit, and on the right the marked item's when it is neither (your own limit for it, or a blue).
+function other.PaintOthers()
+  local id, mark = other.named, nil
+  panel.othersFor = id
+  if not panel.armorLimit then panel.weapons:SetText(""); panel.marked:SetText("") return end
+  local text, why = other.Weapons()
+  if type(id) == "number" then
+    local lim, by = Limit(id)
+    local _, _, _, _, _, class = GetItemInfoInstant(id)
+    if lim and Short(lim) ~= (class == 2 and text or Short(panel.armorLimit)) then
+      mark = "Marked item: " .. Short(lim) .. (by == "yours" and " (own limit)" or "")
+    end
+  end
+  panel.weapons:SetText("Weapons: " .. text .. (why == "most" and not mark and " (your maximum)" or ""))
+  panel.marked:SetText(mark or "")
+end
+
+-- The list and the sum over it. This is the costly part (every item's limit is worked out from material
 -- prices), so it runs at most once every REDRAW_SECS however many events arrive: other addons' scans can
 -- send thousands of "item info arrived" events, and redrawing for each one stalled the game.
 local function Redraw()
   if not (panel and panel:IsShown()) then return end
   local set, def = Br()
-  local long, short, why = other.Limits()
-  panel.limits:SetText(short or long)
-  panel.reason = why
-  if GameTooltip:IsOwned(panel.why) and panel.why.tip ~= why then other.WhyTip() end
-  panel.profit:SetText(ProfitText())
-  other.PaintMats()
+  other.PaintMats(other.PaintSum())
   local per, wide = {}, nil                       -- one pass over the listings, however many there are
   for _, l in ipairs(listings) do if not l.paid then
     local p
@@ -2535,9 +2652,11 @@ function other.Mark()
       row.bar:SetShown(on)
     end
   end
+  if panel.othersFor ~= other.named then other.PaintOthers() end
 end
--- The mouse on the limits line: how they are worked out. Nothing when a price is missing: the line says it all.
+-- The mouse on the sum: what it is for, and the weapons' sum. Nothing when a price is missing: the line says it all.
 function other.WhyTip()
+  panel.reason = select(3, other.Limits())
   panel.why.tip = panel.reason
   if not panel.why.tip then GameTooltip:Hide() return end
   GameTooltip:SetOwner(panel.why, "ANCHOR_TOP")
@@ -2956,11 +3075,11 @@ function ns.LevelBar(btn)                        -- the gold bar under a level b
   btn.bar:SetPoint("BOTTOMRIGHT", -6, -1)
   btn.bar:SetHeight(2)
 end
-local TOP = 48                                   -- the room the bracket buttons and the profit line take
+local TOP = 83                                   -- the room the bracket buttons and the sum over the list take, with what is above the list anyway
 other.MATS = 4                                   -- lines for materials under the buy button: no bracket gives more
 local function CreatePanel()
   panel = CreateFrame("Frame", "DisenchantTallyBuy", UIParent, "BackdropTemplate")
-  local under = other.MATS * 14 + 10              -- the room they take, and some more for a long footer
+  local under = (other.MATS + 1) * 14 + 10        -- the room they and their total take, and some more for a long footer
   panel:SetSize(330, 174 + TOP + MAX_ROWS * 14 + under)
   panel:SetFrameStrata("HIGH")
   panel:SetFrameLevel(150)                        -- over the sheets on the auction lists (other.NewSheet)
@@ -2979,12 +3098,33 @@ local function CreatePanel()
   local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", 12, -10)
   title:SetText("Buy list")
-  panel.limits = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  panel.limits:SetPoint("TOPLEFT", 12, -30 - TOP)
+  -- How the most to pay comes about: the steps, the limit, and the other limits in small (other.PaintSum).
+  local function Text(font, point, x, y)
+    local t = panel:CreateFontString(nil, "OVERLAY", font)
+    t:SetPoint(point, x, y)
+    return t
+  end
+  panel.limits = Text("GameFontHighlightSmall", "TOPLEFT", 12, -53)     -- in its place when a price is missing
   panel.limits:SetWidth(306)
   panel.limits:SetJustifyH("LEFT")
-  panel.why = CreateFrame("Frame", nil, panel)     -- over that line: the mouse on it says how the limits are worked out
-  panel.why:SetAllPoints(panel.limits)
+  panel.sum = {}
+  for i, l in ipairs({ { "One item's reagents, at today's prices", -53 }, { "Auction house cut, 5%", -65 }, { "Your profit, 10% of the rest", -77 },
+      { "That leaves", -89 }, { "At 3-day prices, after the cut", -101 }, { "Most to pay", -113 } }) do
+    local font = i == 6 and "GameFontNormal" or "GameFontHighlightSmall"
+    panel.sum[i] = { label = Text(font, "TOPLEFT", 12, l[2]), amount = Text(font, "TOPRIGHT", -12, l[2]) }
+    panel.sum[i].label:SetText(l[1])
+  end
+  panel.decides = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+  panel.decides:SetPoint("LEFT", panel.sum[6].label, "RIGHT", 5, 0)
+  panel.weapons = Text("GameFontDisableSmall", "TOPLEFT", 12, -127)
+  panel.marked = Text("GameFontDisableSmall", "TOPRIGHT", -12, -127)
+  -- The columns' names, their edges as the rows' own (name, price, say).
+  panel.heads = { Text("GameFontDisableSmall", "TOPLEFT", 27, -140), Text("GameFontDisableSmall", "TOPRIGHT", -92, -140),
+    Text("GameFontDisableSmall", "TOPRIGHT", -12, -140) }
+  for i, name in ipairs({ "Item", "Price", "Over or under" }) do panel.heads[i]:SetText(name) end
+  panel.why = CreateFrame("Frame", nil, panel)     -- over the sum: the mouse on it says what it is for
+  panel.why:SetPoint("TOPLEFT", 12, -52)
+  panel.why:SetSize(306, 86)
   panel.why:SetScript("OnEnter", function() other.WhyTip() end)
   panel.why:SetScript("OnLeave", function() GameTooltip:Hide() end)
   panel.why:SetMouseMotionEnabled(true)
@@ -3019,10 +3159,6 @@ local function CreatePanel()
   end)
   none:SetScript("OnLeave", function() GameTooltip:Hide() end)
   panel.noSearch = none
-  panel.profit = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  panel.profit:SetPoint("TOPLEFT", 12, -52)
-  panel.profit:SetWidth(306)
-  panel.profit:SetJustifyH("LEFT")
 
   panel.rows = {}
   for i = 1, MAX_ROWS do                          -- each row is a button: click it to pick that item
@@ -3137,6 +3273,12 @@ local function CreatePanel()
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
       GameTooltip:SetText("Open in auction house")
       if src then GameTooltip:AddLine("Price: " .. src, 0.8, 0.8, 0.8) end
+      local _, avg = TwoPrices(self.id)
+      if avg then GameTooltip:AddLine("3-day average: " .. other.Exact(avg), 0.8, 0.8, 0.8) end
+      if self.amount then
+        GameTooltip:AddLine(string.format("Amount: %.4f each", self.amount), 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("From " .. self.from, 0.8, 0.8, 0.8)
+      end
       GameTooltip:Show()
     end)
     r:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -3148,8 +3290,14 @@ local function CreatePanel()
     r.name:SetPoint("LEFT", 15, 0)
     r.price = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     r.price:SetPoint("RIGHT", 0, 0)
+    r.name:SetPoint("RIGHT", r.price, "LEFT", -4, 0)     -- a long sum cuts the name short instead of running into it
+    r.name:SetJustifyH("LEFT")
+    r.name:SetWordWrap(false)
     panel.mats[i] = r
   end
+
+  panel.total = {}                                -- under the last of them (other.PaintMats)
+  for _, k in ipairs({ "label", "amount" }) do panel.total[k] = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") end
 
   panel.footer = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   panel.footer:SetPoint("BOTTOMLEFT", 12, 10)
@@ -3408,8 +3556,8 @@ local function PrintList()
   for id in pairs(s.items) do ids[#ids + 1] = id end
   table.sort(ids, function(a, b) return NameOf(a) < NameOf(b) end)
   for _, id in ipairs(ids) do
-    local lim, why = Limit(id)
-    local tag = why == "value" and " (90% of its disenchant value)" or why == "yours" and " (your limit)"
+    local lim, why, v = Limit(id)
+    local tag = why == "value" and (v.now <= v.avg and " (at today's prices, after the cut and your 10%)" or " (at 3-day prices, after the cut)") or why == "yours" and " (your limit)"
       or why == "most" and " (the most you set)" or why == "no prices" and " (no prices yet)" or ""
     say(string.format("  %s: up to %s%s", NameOf(id), Short(lim), tag))
   end
@@ -3497,10 +3645,10 @@ end
 
 ns.ShowBuyPanel = ShowPanel
 ns.BuySettings, ns.ShortMoney = S, Short
-ns.BuyBracket = Br                               -- the chosen bracket's settings, and { lo, hi, label, essence, essName }
+ns.BuyBracket = Br                               -- the chosen bracket's settings, and { lo, hi, label }
 ns.ChooseBracket, ns.BracketProfitText, ns.ChosenButton = ChooseBracket, ProfitText, other.Chosen
 ns.BUY_DEFAULTS = { armor = ARMOR_CEILING, weapon = WEAPON_CEILING }
-ns.SafePrice, ns.TypicalLimit = SafePrice, TypicalLimit
+ns.TwoPrices, ns.TypicalLimit = TwoPrices, TypicalLimit
 ns.BuyLimit = Limit
 ns.OwedName = other.OwedName
 ns.BuyAHOpen = function() return ahOpen and true or false end
